@@ -4,7 +4,7 @@ import { totals } from '../lib/money'
 import { Section } from './ui'
 
 // The last six pay periods, or the calendar months of `year`.
-export default function SpendingChart({ allTransactions, transactions, showLeft, fiscalStartDay, currentMonth, year }) {
+export default function SpendingChart({ allTransactions, transactions, fiscalStartDay, currentMonth, year }) {
   const months = year
     ? Array.from({ length: 12 }, (_, month) => ({ year, month }))
     : [0, -1, -2, -3, -4, -5].map(n => shiftMonth(currentMonth, n))
@@ -28,11 +28,10 @@ export default function SpendingChart({ allTransactions, transactions, showLeft,
             <th aria-hidden="true" />
             <th scope="col"><span className="key"><span className="swatch bar-in" />In</span></th>
             <th scope="col"><span className="key"><span className="swatch" />Out</span></th>
-            {showLeft && <th scope="col">Left over</th>}
           </tr>
         </thead>
         <tbody>
-          {data.map(({ label, income, expense, net }) => (
+          {data.map(({ label, income, expense }) => (
             <tr key={label}>
               <th scope="row">{label}</th>
               <td className="bars" aria-hidden="true">
@@ -41,7 +40,6 @@ export default function SpendingChart({ allTransactions, transactions, showLeft,
               </td>
               <td title={fmt(income)}>{fmtShort(income)}</td>
               <td title={fmt(expense)}>{fmtShort(expense)}</td>
-              {showLeft && <td title={fmt(net)} className={net < 0 ? 'is-bad' : undefined} style={{ fontWeight: 600 }}>{fmtShort(net)}</td>}
             </tr>
           ))}
         </tbody>

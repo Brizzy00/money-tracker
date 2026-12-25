@@ -31,7 +31,7 @@ export default function TransactionList({ allTransactions, transactions, account
     && (category === 'all' || t.category === category)
   ).sort(byDateDesc)
 
-  const { income, expense, net } = totals(filtered)
+  const { income, expense } = totals(filtered)
   const { movedIn, movedOut } = bank ? moved(filtered, bank.id) : { movedIn: 0, movedOut: 0 }
   const days = new Map()
   for (const t of filtered) days.set(t.date, [...(days.get(t.date) ?? []), t])
@@ -72,13 +72,11 @@ export default function TransactionList({ allTransactions, transactions, account
         <dl className="facts" style={{ marginBlock: '1.75rem' }}>
           <div><dt>Money in</dt><dd className="is-in">{fmt(income)}</dd></div>
           <div><dt>Money out</dt><dd>{fmt(expense)}</dd></div>
-          {bank ? (
+          {bank && (
             <>
               <div><dt>Moved in from your accounts</dt><dd>{fmt(movedIn)}</dd></div>
               <div><dt>Moved out to your accounts</dt><dd>{fmt(movedOut)}</dd></div>
             </>
-          ) : (
-            <div><dt>{net < 0 ? 'Overspent' : 'Left over'}</dt><dd className={net < 0 ? 'is-bad' : undefined}>{fmt(Math.abs(net))}</dd></div>
           )}
         </dl>
       )}

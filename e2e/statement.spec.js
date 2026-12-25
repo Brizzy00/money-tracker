@@ -196,3 +196,13 @@ test('shows one bank at a time, with months still starting on payday', async ({ 
   await page.getByRole('button', { name: 'View OPay' }).click()
   await expect(page.getByText('in OPay today')).toBeVisible()
 })
+
+test('money moved to untracked accounts is shown beside spending', async ({ page }) => {
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(await pdf())
+  await dialog.getByRole('button', { name: 'Import 6 transactions' }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
+  await page.getByRole('button', { name: 'Year', exact: true }).click()
+  await expect(page.locator('.figure')).toHaveText('₦3,500.50')
+  await expect(page.getByText('Another ₦25,000 was moved to accounts not tracked here')).toBeVisible()
+})

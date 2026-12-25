@@ -15,14 +15,14 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
   const budgetFor = cat => bank || year ? undefined : budgets[cat]
 
   const inPeriod = transactions.filter(t => t.date >= start && t.date <= end)
-  const { income, expense, net } = totals(inPeriod)
+  const { income, expense } = totals(inPeriod)
   const spent = spendByCategory(inPeriod)
   const recent = (year ? inPeriod : transactions).filter(t => t.date <= today).sort(byDateDesc).slice(0, 5)
   const balance = totalBalance(accounts, allTransactions, today)
   const { movedIn, movedOut } = bank ? moved(inPeriod, bank.id) : { movedIn: 0, movedOut: 0 }
-  // Over a year, savings the app doesn't track explain why the balance is lower
-  // than what was left over.
-  const untracked = year && !bank
+  // Money moved to savings and other banks isn't spending the app can see, but
+  // it has left the accounts here, so it's shown beside what was spent.
+  const untracked = !isCurrent && !bank
     ? sum(accounts.filter(a => a.untracked), a => { const m = moved(inPeriod, a.id); return m.movedIn - m.movedOut })
     : 0
   const bankBalance = bank ? accountBalance(bank, transactions, includesToday ? today : end) : 0
@@ -73,13 +73,18 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
           </div>
         ) : (
           <>
-            <p className={net < 0 ? 'figure is-bad' : 'figure'}>{fmt(Math.abs(net))}</p>
-            <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>{net < 0 ? 'more spent than came in' : 'left over'}{year && ` in ${year}`}</p>
+            <p className="figure">{fmt(expense)}</p>
+            <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>spent{year && ` in ${year}`}</p>
+            {untracked > 0 && (
+              <p style={{ color: 'var(--text-2)', maxWidth: '36rem' }}>
+                Another {fmt(untracked)} was moved to accounts not tracked here, such as savings. If you’ve spent it, the app can’t see on what.
+              </p>
+            )}
           </>
         )}
       </div>
 
-      {year ? <SpendingChart year={year} transactions={transactions} showLeft={!bank} /> : <PeriodStrip
+      {year ? <SpendingChart year={year} transactions={transactions} /> : <PeriodStrip
         key={start} start={start} end={end} today={today}
         spending={inPeriod.filter(t => t.type === 'expense' && (t.date <= today || !isCurrent))}
         due={due.filter(t => t.type === 'expense')}
@@ -95,9 +100,7 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
           </>
         ) : (
           <>
-            {untracked !== 0 && (
-              <div><dt>{untracked > 0 ? 'Moved to' : 'Moved in from'} accounts not tracked here</dt><dd>{fmt(Math.abs(untracked))}</dd></div>
-            )}
+            {untracked < 0 && <div><dt>Moved in from accounts not tracked here</dt><dd>{fmt(-untracked)}</dd></div>}
             <div><dt>Balance today, all accounts</dt><dd className={balance < 0 ? 'is-bad' : undefined}>{fmt(balance)}</dd></div>
           </>
         )}
@@ -117,7 +120,7 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
         </div>
       </div>
 
-      {!year && <SpendingChart allTransactions={allTransactions} transactions={transactions} showLeft={!bank} fiscalStartDay={fiscalStartDay} currentMonth={currentMonth} />}
+      {!year && <SpendingChart allTransactions={allTransactions} transactions={transactions} fiscalStartDay={fiscalStartDay} currentMonth={currentMonth} />}
     </div>
   )
 }
