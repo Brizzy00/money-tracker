@@ -8,14 +8,24 @@ const Chevron = ({ d }) => (
   </svg>
 )
 
-export default function MonthPicker({ value, max, range, onChange }) {
-  const label = new Date(value.year, value.month, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+// Steps through pay periods, or whole calendar years when `year` is set.
+// Without onYear there's no choice between the two.
+export default function MonthPicker({ value, max, range, onChange, year, maxYear, onYear, thisYear }) {
+  const label = year ?? new Date(value.year, value.month, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+  const unit = year ? 'year' : 'period'
+  const step = n => year ? onYear(year + n) : onChange(shiftMonth(value, n))
   return (
     <div className="period-bar">
-      <IconButton label="Previous period" onClick={() => onChange(shiftMonth(value, -1))}><Chevron d="M9 2L4 7l5 5" /></IconButton>
+      <IconButton label={`Previous ${unit}`} onClick={() => step(-1)}><Chevron d="M9 2L4 7l5 5" /></IconButton>
       <strong data-testid="period">{label}</strong>
-      <IconButton label="Next period" disabled={compareMonths(value, max) >= 0} onClick={() => onChange(shiftMonth(value, 1))}><Chevron d="M5 2l5 5-5 5" /></IconButton>
+      <IconButton label={`Next ${unit}`} disabled={year ? year >= maxYear : compareMonths(value, max) >= 0} onClick={() => step(1)}><Chevron d="M5 2l5 5-5 5" /></IconButton>
       <span className="quiet">{fmtDay(range.start)} to {fmtDay(range.end)}</span>
+      {onYear && (
+        <div className="segments" role="group" aria-label="Length" style={{ marginLeft: 'auto', width: 160 }}>
+          <button type="button" aria-pressed={!year} onClick={() => onYear(null)}>Month</button>
+          <button type="button" aria-pressed={Boolean(year)} onClick={() => { if (!year) onYear(thisYear) }}>Year</button>
+        </div>
+      )}
     </div>
   )
 }

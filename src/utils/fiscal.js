@@ -57,3 +57,5 @@ export function periodContaining(dateStr, transactions, startDay) {
 export function compareMonths(a, b) {
   return a.year - b.year || a.month - b.month
 }
+
+export const yearRange = year => ({ start: `${year}-01-01`, end: `${year}-12-31` })

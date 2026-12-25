@@ -2,26 +2,34 @@ import PeriodStrip from './PeriodStrip'
 import SpendingChart from './SpendingChart'
 import { Section } from './ui'
 import { Amount } from './TransactionList'
-import { compareMonths, periodRange } from '../utils/fiscal'
+import { compareMonths, periodRange, yearRange } from '../utils/fiscal'
 import { byDateDesc, fmt, fmtDay } from '../utils/format'
 import { accountBalance, moved, safeToSpend, spendByCategory, sum, totalBalance, totals, touches } from '../lib/money'
 import { upcoming } from '../lib/recurring'
 
-export default function Dashboard({ allTransactions, transactions, bank, budgets, rules, accounts, today, selectedMonth, currentMonth, fiscalStartDay }) {
-  const { start, end } = periodRange(selectedMonth, allTransactions, fiscalStartDay)
-  const isCurrent = compareMonths(selectedMonth, currentMonth) === 0
+export default function Dashboard({ allTransactions, transactions, bank, budgets, rules, accounts, today, selectedMonth, currentMonth, fiscalStartDay, year }) {
+  const { start, end } = year ? yearRange(year) : periodRange(selectedMonth, allTransactions, fiscalStartDay)
+  const isCurrent = !year && compareMonths(selectedMonth, currentMonth) === 0
+  const includesToday = start <= today && today <= end
+  // Budgets are for a month and for every bank together.
+  const budgetFor = cat => bank || year ? undefined : budgets[cat]
 
   const inPeriod = transactions.filter(t => t.date >= start && t.date <= end)
   const { income, expense, net } = totals(inPeriod)
   const spent = spendByCategory(inPeriod)
-  const recent = transactions.filter(t => t.date <= today).sort(byDateDesc).slice(0, 5)
+  const recent = (year ? inPeriod : transactions).filter(t => t.date <= today).sort(byDateDesc).slice(0, 5)
   const balance = totalBalance(accounts, allTransactions, today)
   const { movedIn, movedOut } = bank ? moved(inPeriod, bank.id) : { movedIn: 0, movedOut: 0 }
-  const bankBalance = bank ? accountBalance(bank, transactions, isCurrent ? today : end) : 0
+  // Over a year, savings the app doesn't track explain why the balance is lower
+  // than what was left over.
+  const untracked = year && !bank
+    ? sum(accounts.filter(a => a.untracked), a => { const m = moved(inPeriod, a.id); return m.movedIn - m.movedOut })
+    : 0
+  const bankBalance = bank ? accountBalance(bank, transactions, includesToday ? today : end) : 0
 
   // The biggest categories, plus any budget that's nearly used up.
   const sorted = Object.entries(spent).sort((a, b) => b[1] - a[1])
-  const categories = sorted.filter(([cat, amount], i) => i < 6 || (!bank && budgets[cat] && amount >= budgets[cat] * 0.75))
+  const categories = sorted.filter(([cat, amount], i) => year || i < 6 || (budgetFor(cat) && amount >= budgetFor(cat) * 0.75))
 
   const safe = isCurrent && !bank ? safeToSpend({ accounts, transactions, rules, today, periodEnd: end }) : null
   const due = isCurrent
@@ -49,7 +57,7 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
           <>
             <p className={bankBalance < 0 ? 'figure is-bad' : 'figure'}>{fmt(bankBalance)}</p>
             <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>
-              in {bank.name} {isCurrent ? 'today' : `on ${fmtDay(end, true)}`}
+              in {bank.name} {includesToday ? 'today' : `on ${fmtDay(end, true)}`}
             </p>
           </>
         ) : safe ? (
@@ -66,16 +74,16 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
         ) : (
           <>
             <p className={net < 0 ? 'figure is-bad' : 'figure'}>{fmt(Math.abs(net))}</p>
-            <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>{net < 0 ? 'more spent than came in' : 'left over'}</p>
+            <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>{net < 0 ? 'more spent than came in' : 'left over'}{year && ` in ${year}`}</p>
           </>
         )}
       </div>
 
-      <PeriodStrip
+      {year ? <SpendingChart year={year} transactions={transactions} showLeft={!bank} /> : <PeriodStrip
         key={start} start={start} end={end} today={today}
         spending={inPeriod.filter(t => t.type === 'expense' && (t.date <= today || !isCurrent))}
         due={due.filter(t => t.type === 'expense')}
-      />
+      />}
 
       <dl className="facts">
         <div><dt>Money in</dt><dd className="is-in">{fmt(income)}</dd></div>
@@ -86,7 +94,12 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
             <div><dt>Moved out to your accounts</dt><dd>{fmt(movedOut)}</dd></div>
           </>
         ) : (
-          <div><dt>Balance today, all accounts</dt><dd className={balance < 0 ? 'is-bad' : undefined}>{fmt(balance)}</dd></div>
+          <>
+            {untracked !== 0 && (
+              <div><dt>{untracked > 0 ? 'Moved to' : 'Moved in from'} accounts not tracked here</dt><dd>{fmt(Math.abs(untracked))}</dd></div>
+            )}
+            <div><dt>Balance today, all accounts</dt><dd className={balance < 0 ? 'is-bad' : undefined}>{fmt(balance)}</dd></div>
+          </>
         )}
       </dl>
 
@@ -94,7 +107,7 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
         {categories.length > 0 && (
           <Section title="Where it went">
             <ul className="rows">
-              {categories.map(([cat, amount]) => <CategoryRow key={cat} name={cat} amount={amount} budget={bank ? undefined : budgets[cat]} />)}
+              {categories.map(([cat, amount]) => <CategoryRow key={cat} name={cat} amount={amount} budget={budgetFor(cat)} />)}
             </ul>
           </Section>
         )}
@@ -104,7 +117,7 @@ export default function Dashboard({ allTransactions, transactions, bank, budgets
         </div>
       </div>
 
-      <SpendingChart allTransactions={allTransactions} transactions={transactions} showLeft={!bank} fiscalStartDay={fiscalStartDay} currentMonth={currentMonth} />
+      {!year && <SpendingChart allTransactions={allTransactions} transactions={transactions} showLeft={!bank} fiscalStartDay={fiscalStartDay} currentMonth={currentMonth} />}
     </div>
   )
 }

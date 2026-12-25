@@ -258,3 +258,29 @@ test('fits a phone screen with readable text', async ({ page }, info) => {
     expect(contrast.filter(c => !(c.ratio >= 4.5)), colorScheme).toEqual([])
   }
 })
+
+test('shows a whole year, and other years', async ({ page }) => {
+  await open(page, { transactions: [...BASE, tx('2026-02-03', 'expense', 'Shopping', 5000, 'February shoes'), tx('2025-06-03', 'expense', 'Health', 700, 'Old checkup')] })
+  const length = page.getByRole('group', { name: 'Length' })
+  await length.getByRole('button', { name: 'Year' }).click()
+  await expect(page.getByTestId('period')).toHaveText('2026')
+  await expect(page.getByText('left over in 2026')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Month by month' })).toBeVisible()
+  await expect(page.getByRole('rowheader', { name: 'Feb' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next year' })).toBeDisabled()
+
+  await tab(page, 'Transactions')
+  await expect(page.getByText('February shoes')).toBeVisible()
+  await expect(page.getByText('Old checkup')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Previous year' }).click()
+  await expect(page.getByText('Old checkup')).toBeVisible()
+  await expect(page.getByText('February shoes')).toHaveCount(0)
+
+  // Budgets are monthly, and the year is still there afterwards.
+  await tab(page, 'Budgets')
+  await expect(length).toHaveCount(0)
+  await tab(page, 'Transactions')
+  await expect(page.getByTestId('period')).toHaveText('2025')
+  await length.getByRole('button', { name: 'Month' }).click()
+  await expect(page.getByText('February shoes')).toHaveCount(0)
+})

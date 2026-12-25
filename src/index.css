@@ -227,3 +227,10 @@ h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
 @media (forced-colors: active) {
   .day-bar, .meter > span, .compare .bars span, .swatch { forced-color-adjust: none; }
 }
+
+/* Long lists, such as a whole year, only lay out what's on screen. */
+.day-group { content-visibility: auto; contain-intrinsic-size: auto 12rem; }
+@media (max-width: 480px) {
+  .compare { font-size: 0.85rem; }
+  .compare th + th, .compare td + td { padding-left: 0.5rem; }
+}

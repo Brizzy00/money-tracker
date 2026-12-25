@@ -6,7 +6,7 @@ import { buildBackup, parseBackup } from './lib/backup'
 import { download } from './lib/csv'
 import { accountOf, touches } from './lib/money'
 import { payeeOf } from './lib/smart'
-import { compareMonths, periodContaining, periodRange } from './utils/fiscal'
+import { compareMonths, periodContaining, periodRange, yearRange } from './utils/fiscal'
 import { fmt } from './utils/format'
 import Dashboard from './components/Dashboard'
 import TransactionList from './components/TransactionList'
@@ -32,6 +32,7 @@ export default function App() {
 
   const [tab, setTab] = useState('Dashboard')
   const [modal, setModal] = useState(null) // { kind: 'transaction' | 'rule' | 'settings' | 'statement', ... }
+  const [pickedYear, setPickedYear] = useState(null) // null shows one month
   const [bankId, setBankId] = useState(null) // null shows every account
   const [toast, setToast] = useState(null)
   const [pickedMonth, setPickedMonth] = useState(null) // null follows the current period
@@ -46,6 +47,11 @@ export default function App() {
   const lastDate = transactions.reduce((max, t) => t.date > max ? t.date : max, today)
   const lastMonth = periodContaining(lastDate, transactions, fiscalStartDay)
   const selectedMonth = pickedMonth ?? currentMonth
+
+  // Budgets are monthly, so that page always shows a month.
+  const canShowYear = BANK_TABS.includes(tab)
+  const year = canShowYear ? pickedYear : null
+  const thisYear = Number(today.slice(0, 4))
 
   // Periods always come from all transactions: payday is the same whichever bank
   // is showing.
@@ -127,7 +133,7 @@ export default function App() {
     setToast({ message: 'Backup restored', undo: () => actions.replaceAll(previous) })
   }
 
-  const period = { selectedMonth, fiscalStartDay, allTransactions: transactions }
+  const period = { selectedMonth, fiscalStartDay, allTransactions: transactions, year }
 
   return (
     <div>
@@ -167,8 +173,10 @@ export default function App() {
         )}
         {PERIOD_TABS.includes(tab) && (
           <MonthPicker
-            value={selectedMonth} range={periodRange(selectedMonth, transactions, fiscalStartDay)}
+            value={selectedMonth} range={year ? yearRange(year) : periodRange(selectedMonth, transactions, fiscalStartDay)}
             max={compareMonths(lastMonth, currentMonth) > 0 ? lastMonth : currentMonth} onChange={pickMonth}
+            year={year} thisYear={thisYear} maxYear={Math.max(thisYear, Number(lastDate.slice(0, 4)))}
+            onYear={canShowYear ? setPickedYear : undefined}
           />
         )}
 

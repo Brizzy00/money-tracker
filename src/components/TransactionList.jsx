@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Field, IconButton } from './ui'
-import { periodRange } from '../utils/fiscal'
+import { periodRange, yearRange } from '../utils/fiscal'
 import { byDateDesc, fmt, fmtDay, parseLocalDate } from '../utils/format'
 import { accountOf, moved, totals } from '../lib/money'
 import { download, toCSV } from '../lib/csv'
@@ -12,13 +12,13 @@ export function Amount({ tx, bank }) {
   return <span className={tx.type === 'income' ? 'amount is-in' : 'amount'}>{sign}{fmt(tx.amount)}</span>
 }
 
-export default function TransactionList({ allTransactions, transactions, accounts, bank, today, onEdit, onDelete, onAdd, onImport, selectedMonth, fiscalStartDay }) {
+export default function TransactionList({ allTransactions, transactions, accounts, bank, today, onEdit, onDelete, onAdd, onImport, selectedMonth, fiscalStartDay, year }) {
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState('period')
   const [type, setType] = useState('all')
   const [category, setCategory] = useState('all')
 
-  const { start, end } = periodRange(selectedMonth, allTransactions, fiscalStartDay)
+  const { start, end } = year ? yearRange(year) : periodRange(selectedMonth, allTransactions, fiscalStartDay)
   const inScope = scope === 'all' ? transactions : transactions.filter(t => t.date >= start && t.date <= end)
 
   // A chosen category stays listed even when this period has none of it.
@@ -47,7 +47,7 @@ export default function TransactionList({ allTransactions, transactions, account
         <Field type="search" aria-label="Search transactions" placeholder="Search transactions…"
           value={search} onChange={e => setSearch(e.target.value)} />
         <Field as="select" aria-label="Dates" value={scope} onChange={e => setScope(e.target.value)}>
-          <option value="period">This period</option>
+          <option value="period">{year ? `All of ${year}` : 'This period'}</option>
           <option value="all">All time</option>
         </Field>
         <Field as="select" aria-label="Type" value={type} onChange={e => setType(e.target.value)}>
@@ -86,7 +86,7 @@ export default function TransactionList({ allTransactions, transactions, account
       {filtered.length === 0 && (
         <div style={{ paddingBlock: '2.5rem' }}>
           <p style={{ fontWeight: 600, marginBottom: 12 }}>
-            {allTransactions.length === 0 ? 'No transactions yet' : inScope.length === 0 ? 'No transactions in this period' : 'Nothing matches your filters'}
+            {allTransactions.length === 0 ? 'No transactions yet' : inScope.length === 0 ? year ? `No transactions in ${year}` : 'No transactions in this period' : 'Nothing matches your filters'}
           </p>
           {allTransactions.length === 0 && <Button variant="primary" onClick={onAdd}>Add your first transaction</Button>}
         </div>
