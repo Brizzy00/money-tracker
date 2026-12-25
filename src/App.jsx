@@ -4,13 +4,14 @@ import { useFileDrop } from './hooks/useFileDrop'
 import * as actions from './lib/actions'
 import { buildBackup, parseBackup } from './lib/backup'
 import { download } from './lib/csv'
-import { accountOf } from './lib/money'
+import { accountOf, touches } from './lib/money'
 import { payeeOf } from './lib/smart'
 import { compareMonths, periodContaining, periodRange } from './utils/fiscal'
 import { fmt } from './utils/format'
 import Dashboard from './components/Dashboard'
 import TransactionList from './components/TransactionList'
 import TransactionForm from './components/TransactionForm'
+import BankPicker from './components/BankPicker'
 import Budgets from './components/Budgets'
 import Recurring from './components/Recurring'
 import Accounts from './components/Accounts'
@@ -20,6 +21,7 @@ import StatementImport from './components/StatementImport'
 import { Button, Notice, Toast } from './components/ui'
 
 const TABS = ['Dashboard', 'Transactions', 'Budgets', 'Recurring', 'Accounts']
+const BANK_TABS = ['Dashboard', 'Transactions']
 const PERIOD_TABS = ['Dashboard', 'Transactions', 'Budgets']
 
 export default function App() {
@@ -30,6 +32,7 @@ export default function App() {
 
   const [tab, setTab] = useState('Dashboard')
   const [modal, setModal] = useState(null) // { kind: 'transaction' | 'rule' | 'settings' | 'statement', ... }
+  const [bankId, setBankId] = useState(null) // null shows every account
   const [toast, setToast] = useState(null)
   const [pickedMonth, setPickedMonth] = useState(null) // null follows the current period
 
@@ -43,6 +46,12 @@ export default function App() {
   const lastDate = transactions.reduce((max, t) => t.date > max ? t.date : max, today)
   const lastMonth = periodContaining(lastDate, transactions, fiscalStartDay)
   const selectedMonth = pickedMonth ?? currentMonth
+
+  // Periods always come from all transactions: payday is the same whichever bank
+  // is showing.
+  const tracked = accounts.filter(a => !a.untracked && (a.opening !== 0 || transactions.some(t => touches(t, a.id))))
+  const bank = tracked.length > 1 ? tracked.find(a => a.id === bankId) ?? null : null
+  const shown = bank ? transactions.filter(t => touches(t, bank.id)) : transactions
 
   function pickMonth(ym) {
     setPickedMonth(compareMonths(ym, currentMonth) === 0 ? null : ym)
@@ -118,7 +127,7 @@ export default function App() {
     setToast({ message: 'Backup restored', undo: () => actions.replaceAll(previous) })
   }
 
-  const period = { selectedMonth, fiscalStartDay }
+  const period = { selectedMonth, fiscalStartDay, allTransactions: transactions }
 
   return (
     <div>
@@ -153,6 +162,9 @@ export default function App() {
           </Notice>
         )}
 
+        {BANK_TABS.includes(tab) && tracked.length > 1 && (
+          <BankPicker accounts={accounts} shown={tracked} transactions={transactions} today={today} value={bank?.id ?? null} onChange={setBankId} />
+        )}
         {PERIOD_TABS.includes(tab) && (
           <MonthPicker
             value={selectedMonth} range={periodRange(selectedMonth, transactions, fiscalStartDay)}
@@ -162,20 +174,20 @@ export default function App() {
 
         {tab === 'Dashboard' && (
           <Dashboard
-            {...period} transactions={transactions} budgets={budgets} rules={rules} accounts={accounts}
+            {...period} transactions={shown} budgets={budgets} rules={rules} accounts={accounts} bank={bank}
             today={today} currentMonth={currentMonth}
           />
         )}
         {tab === 'Transactions' && (
           <TransactionList
-            {...period} transactions={transactions} accounts={accounts} today={today}
+            {...period} transactions={shown} accounts={accounts} bank={bank} today={today}
             onEdit={tx => setModal({ kind: 'transaction', tx })}
             onDelete={deleteTransaction}
             onAdd={() => setModal({ kind: 'transaction' })}
             onImport={() => setModal({ kind: 'statement' })}
           />
         )}
-        {tab === 'Budgets' && <Budgets {...period} budgets={budgets} transactions={transactions} categories={categories} />}
+        {tab === 'Budgets' && <Budgets selectedMonth={selectedMonth} fiscalStartDay={fiscalStartDay} budgets={budgets} transactions={transactions} categories={categories} />}
         {tab === 'Recurring' && (
           <Recurring
             rules={rules} accounts={accounts} today={today}
@@ -188,6 +200,7 @@ export default function App() {
         {tab === 'Accounts' && (
           <Accounts
             accounts={accounts} transactions={transactions} rules={rules} today={today}
+            onView={a => { setBankId(a.id); setTab('Dashboard') }}
             onSave={actions.saveAccount} onDelete={a => actions.deleteAccount(a.id)}
           />
         )}

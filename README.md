@@ -10,7 +10,7 @@ A personal finance tracker that runs entirely in your browser. No account and no
 - **Pay periods**: months run from payday to payday, starting on the day your salary actually lands
 - **Recurring transactions**: daily, weekly or monthly, with edit, pause and stop
 - **Accounts**: opening balances, transfers, and savings kept out of safe to spend
-- **Bank statement import**: drop in an OPay or Access Bank PDF (password-protected ones too), or a CSV or Excel file from any bank. It works out what each payment was for from its note, your past answers and the payee's name, asks you only about the rest, skips what's already recorded, and leaves out OPay's automatic OWealth moves and transfers between your own accounts, so nothing is counted twice
+- **Bank statement import**: drop in a PDF (password-protected ones too), CSV or Excel statement from any bank. OPay and Access Bank have their own readers; other PDFs are read from their column headings and checked against the running balance. It works out what each payment was for from its note, your past answers and the payee's name, asks you only about the rest, skips what's already recorded, and leaves out OPay's automatic OWealth moves and transfers between your own accounts, so nothing is counted twice
 - **Budgets**: monthly limits per category, with alerts from 75%
 - **Search and filters** for one period or all time, with CSV export
 - **Backup and restore** as a JSON file

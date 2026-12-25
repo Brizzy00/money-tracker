@@ -1,4 +1,5 @@
 import { isDateStr } from '../utils/dates'
+import { FEE, SAVINGS_APP, isHolder, tidyTransfer, transferName } from './banks'
 import { accountOf } from './money'
 
 const pad = n => String(n).padStart(2, '0')
@@ -32,11 +33,13 @@ export function parseCSV(text) {
 }
 
 const HEADERS = {
-  date:        [/^(trans(action)?\.?\s*)?date\b/i, /date/i],
+  date:        [/^(trans(action)?\.?\s*)?date\b/i, /^(trans(action)?\.?\s*)?time\b/i, /date/i],
   description: [/narration|description|details|remarks|particulars/i, /reference|memo|payee/i],
-  debit:       [/debit|withdraw|money out|paid out/i],
-  credit:      [/credit|deposit|lodge?ment|money in|paid in/i],
+  debit:       [/debit|withdraw|money out|paid out|pay out/i, /^dr\b/i],
+  credit:      [/credit|deposit|lodge?ment|money in|paid in|pay in/i, /^cr\b/i],
   amount:      [/amount/i, /value(?!\s*date)/i],
+  balance:     [/balance/i],
+  type:        [/^(dr\s*\/\s*cr|cr\s*\/\s*dr|(trans(action)?\.?\s*)?type|direction)$/i],
 }
 
 // Finds the header row (banks often put account details above it) and guesses
@@ -52,23 +55,27 @@ export function detectColumns(rows) {
   for (let i = 0; i < Math.min(rows.length, 40); i++) {
     const date = find(rows[i], 'date')
     if (date < 0) continue
-    const debit = find(rows[i], 'debit', [date])
-    const credit = find(rows[i], 'credit', [date, debit])
+    const balance = find(rows[i], 'balance', [date])
+    const type = find(rows[i], 'type', [date])
+    const debit = find(rows[i], 'debit', [date, balance, type])
+    const credit = find(rows[i], 'credit', [date, balance, type, debit])
     const split = debit >= 0 && credit >= 0
-    const amount = split ? -1 : find(rows[i], 'amount', [date])
+    const amount = split ? -1 : find(rows[i], 'amount', [date, balance, type])
     if (!split && amount < 0) continue
     return {
       headerRow: i,
       columns: {
         date,
-        description: find(rows[i], 'description', [date, debit, credit, amount]),
+        description: find(rows[i], 'description', [date, debit, credit, amount, balance, type]),
         amount,
         debit: split ? debit : -1,
         credit: split ? credit : -1,
+        balance,
+        type: split ? -1 : type,
       },
     }
   }
-  return { headerRow: 0, columns: { date: -1, description: -1, amount: -1, debit: -1, credit: -1 } }
+  return { headerRow: 0, columns: { date: -1, description: -1, amount: -1, debit: -1, credit: -1, balance: -1, type: -1 } }
 }
 
 // Returns a signed number, or null if the text isn't an amount.
@@ -115,25 +122,90 @@ export function detectDateOrder(values) {
 // OPay's automatic moves in and out of OWealth, which aren't real transactions.
 export const SWEEP = /^(auto-save to owealth|owealth withdrawal|withdrawal and payment|withdrawal payout returned)/i
 
-export function readStatement(rows, { headerRow, columns, order }) {
-  const entries = []
-  let skipped = 0
-  let sweeps = 0
-  for (const row of rows.slice(headerRow + 1)) {
-    const date = parseDate(row[columns.date], order)
-    let signed
-    if (columns.amount >= 0) signed = parseAmount(row[columns.amount])
-    else {
-      const debit = Math.abs(parseAmount(row[columns.debit]) ?? 0)
-      const credit = Math.abs(parseAmount(row[columns.credit]) ?? 0)
-      signed = Math.round((credit - debit) * 100) / 100
+const add = numbers => numbers.reduce((total, n) => total + Math.round(n * 100), 0) / 100
+const BALANCE_ROW = /^(opening|closing) balance|balance (b\/?f|c\/?f|brought|carried)|^(sub)?totals?\b/i
+const LOOKS_IN = /\bfrom\b|\bcredit\b|\bcr\b|salary|deposit|interest|refund|reversal/i
+
+// Rows can be read in more than one way: a negative debit may be a payment or a
+// reversal, an amount may have no sign, and the newest row may come first. The
+// statement's running balance shows which reading is right.
+function settle(rows) {
+  const split = rows.map(r => add([Math.abs(r.credit), -Math.abs(r.debit)]))
+  const withReversals = rows.map(r => add([r.credit, -r.debit]))
+  if (rows.some(r => r.balance === null)) return { signed: split, opening: null, closing: null, difference: null }
+
+  const newestFirst = rows[0].date > rows.at(-1).date
+  const options = []
+  for (const reverse of [newestFirst, !newestFirst]) {
+    const order = rows.map((_, i) => i)
+    if (reverse) order.reverse()
+    const fromBalance = [...split]
+    order.forEach((i, n) => {
+      if (!rows[i].unsigned) return
+      const size = Math.abs(split[i])
+      const before = n > 0 ? rows[order[n - 1]].balance : null
+      const change = before === null ? null : add([rows[i].balance, -before])
+      fromBalance[i] = Math.abs(change ?? 0) === size && size ? change : LOOKS_IN.test(rows[i].description) ? size : -size
+    })
+    for (const signed of [fromBalance, withReversals]) {
+      const [first, last] = [order[0], order.at(-1)]
+      const opening = add([rows[first].balance, -signed[first]])
+      const closing = rows[last].balance
+      const breaks = order.filter((i, n) => n > 0 && add([rows[order[n - 1]].balance, signed[i], -rows[i].balance]) !== 0).length
+      options.push({ signed, opening, closing, breaks, difference: add([opening, ...signed, -closing]) })
     }
-    if (!date || !signed) { skipped++; continue }
-    const description = (row[columns.description] ?? '').replace(/\s+/g, ' ')
-    if (SWEEP.test(description)) { sweeps++; continue }
-    entries.push({ date, flow: signed > 0 ? 'in' : 'out', amount: Math.abs(signed), description, own: false })
   }
-  return { entries, skipped, sweeps }
+  const { signed, opening, closing, difference } = options.sort((a, b) =>
+    (a.difference !== 0) - (b.difference !== 0) || a.breaks - b.breaks)[0]
+  return { signed, opening, closing, difference }
+}
+
+export function readStatement(rows, { headerRow, columns, order }, { holder = '' } = {}) {
+  const cell = (row, name) => row[columns[name] ?? -1]
+  let skipped = 0
+  const readable = []
+  for (const row of rows.slice(headerRow + 1)) {
+    const date = parseDate(cell(row, 'date'), order)
+    const description = (cell(row, 'description') ?? '').replace(/\s+/g, ' ').trim()
+    let [debit, credit] = [parseAmount(cell(row, 'debit')) ?? 0, parseAmount(cell(row, 'credit')) ?? 0]
+    let unsigned = false
+    if (columns.amount >= 0) {
+      const amount = parseAmount(cell(row, 'amount')) ?? 0
+      const type = cell(row, 'type') ?? ''
+      const out = /\b(dr|debit|out|withdrawal)/i.test(type) || (amount < 0 && !/\b(cr|credit)/i.test(type))
+      const paidIn = /\b(cr|credit|in|deposit)\b/i.test(type) || /\bcr\.?$|^\s*\+/i.test(cell(row, 'amount') ?? '')
+      unsigned = !out && !paidIn
+      debit = out ? Math.abs(amount) : 0
+      credit = out ? 0 : amount
+    }
+    if (!date || (!debit && !credit)) {
+      if (!BALANCE_ROW.test(description)) skipped++
+      continue
+    }
+    readable.push({ date, description, debit, credit, unsigned, balance: parseAmount(cell(row, 'balance')) })
+  }
+  if (!readable.length) return { entries: [], skipped, sweeps: 0, difference: null }
+  // Once one amount has a sign, the ones without are money in.
+  if (readable.some(r => !r.unsigned)) for (const r of readable) r.unsigned = false
+
+  const { signed, ...balances } = settle(readable)
+  let sweeps = 0
+  const entries = []
+  readable.forEach((r, i) => {
+    if (!signed[i]) return
+    if (SWEEP.test(r.description)) { sweeps++; return }
+    const flow = signed[i] > 0 ? 'in' : 'out'
+    const description = flow === 'out' && FEE.test(r.description) ? 'Bank charges' : tidyTransfer(r.description, flow)
+    entries.push({
+      date: r.date, flow, amount: Math.abs(signed[i]), description,
+      own: isHolder(transferName(description), holder) || SAVINGS_APP.test(description),
+    })
+  })
+  return {
+    entries, skipped, sweeps, ...balances, complete: balances.difference === 0,
+    // Nothing shows whether these amounts came in or went out.
+    unclear: balances.difference === null && readable.every(r => r.unsigned),
+  }
 }
 
 // Marks entries already recorded in the account: by the bank's reference where

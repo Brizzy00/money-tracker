@@ -3,7 +3,7 @@ import { Button, Section, Field, Labelled, Modal } from './ui'
 import { accountBalance, accountOf, sum, totalBalance } from '../lib/money'
 import { fmt } from '../utils/format'
 
-export default function Accounts({ accounts, transactions, rules, today, onSave, onDelete }) {
+export default function Accounts({ accounts, transactions, rules, today, onView, onSave, onDelete }) {
   const [editing, setEditing] = useState(null)
   const balances = accounts.map(a => accountBalance(a, transactions, today))
   const inUse = id => [...transactions, ...rules].some(t => accountOf(t) === id || t.toAccountId === id)
@@ -24,6 +24,7 @@ export default function Accounts({ accounts, transactions, rules, today, onSave,
               </p>
             </div>
             {!a.untracked && <span className={balances[i] < 0 ? 'amount is-bad' : 'amount'} style={{ fontSize: '1.15rem' }}>{fmt(balances[i])}</span>}
+            {!a.untracked && accounts.filter(b => !b.untracked).length > 1 && (a.opening !== 0 || inUse(a.id)) && <Button aria-label={`View ${a.name}`} onClick={() => onView(a)}>View</Button>}
             <Button aria-label={`Edit ${a.name}`} onClick={() => setEditing(a)}>Edit</Button>
           </li>
         ))}

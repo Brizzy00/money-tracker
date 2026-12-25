@@ -25,6 +25,18 @@ export function spendByCategory(transactions) {
   return Object.fromEntries(Object.entries(groups).map(([cat, txs]) => [cat, sum(txs)]))
 }
 
+// Whether a transaction moved money in or out of the account.
+export const touches = (tx, accountId) => accountOf(tx) === accountId || tx.toAccountId === accountId
+
+// Transfers between the user's accounts, seen from one of them.
+export function moved(transactions, accountId) {
+  const transfers = transactions.filter(t => t.type === 'transfer')
+  return {
+    movedIn: sum(transfers.filter(t => t.toAccountId === accountId)),
+    movedOut: sum(transfers.filter(t => accountOf(t) === accountId)),
+  }
+}
+
 // What a transaction does to a set of accounts.
 export function effectOn(tx, accountIds) {
   let effect = 0

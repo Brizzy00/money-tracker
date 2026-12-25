@@ -9,7 +9,7 @@ import { PasswordNeeded, readStatementFile } from '../lib/readFile'
 import { fmt, fmtDay } from '../utils/format'
 
 const COLUMN_LABELS = {
-  date: 'Date', description: 'Description', amount: 'Amount (one column)', debit: 'Money out', credit: 'Money in',
+  date: 'Date', description: 'Description', amount: 'Amount (one column)', debit: 'Money out', credit: 'Money in', balance: 'Balance',
 }
 const FIRST = 40
 
@@ -23,6 +23,7 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   const [password, setPassword] = useState('')
   const [over, setOver] = useState(false)
   const [chosenAccount, setChosenAccount] = useState(null)
+  const [newName, setNewName] = useState('')
   const [setsOpening, setSetsOpening] = useState(true)
   const [withDuplicates, setWithDuplicates] = useState(false)
   const [edits, setEdits] = useState({}) // group key -> { include?, category? }
@@ -35,6 +36,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
     const run = ++latest.current
     const current = () => run === latest.current
     setFile(next)
+    setNewName('')
+    setChosenAccount(null)
     setResult(null)
     setEdits({})
     setShowAll(false)
@@ -71,7 +74,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   }, [dropped])
 
   const statement = result?.statement
-  const source = statement?.source
+  const source = statement?.source ?? result?.source
+  const holder = statement?.holder ?? result?.holder
   const matching = source && (accounts.find(a => a.source === source) ?? accounts.find(a => a.name.toLowerCase().includes(source.toLowerCase())))
   const accountId = chosenAccount
     ?? matching?.id
@@ -80,14 +84,14 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   const parsed = useMemo(() => {
     if (!result) return { entries: [], skipped: 0, sweeps: 0 }
     if (result.statement) return { ...result.statement, skipped: result.statement.unreadable }
-    return readStatement(result.rows, layout)
+    return readStatement(result.rows, layout, { holder: result.holder })
   }, [result, layout])
 
   const marked = useMemo(() => markDuplicates(parsed.entries, transactions, accountId), [parsed, transactions, accountId])
   const duplicates = marked.filter(e => e.duplicate).length
   const groups = useMemo(
-    () => groupByPayee(marked.filter(e => withDuplicates || !e.duplicate), makeCategoriser(transactions, { holder: statement?.holder }), split),
-    [marked, withDuplicates, transactions, statement, split],
+    () => groupByPayee(marked.filter(e => withDuplicates || !e.duplicate), makeCategoriser(transactions, { holder }), split),
+    [marked, withDuplicates, transactions, holder, split],
   )
   const final = groups.map(g => ({ include: true, ...g, ...edits[g.key] }))
   const chosen = final.filter(g => g.include)
@@ -95,7 +99,10 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   const edit = (key, change) => setEdits(prev => ({ ...prev, [key]: { ...prev[key], ...change } }))
 
   const isEmpty = accountId === NEW_ACCOUNT || !hasTransactions(accountId, transactions)
-  const canSetOpening = isEmpty && statement?.complete && statement.opening !== null
+  // An unused starting account takes the bank's name.
+  const target = accounts.find(a => a.id === accountId)
+  const rename = Boolean(source && target && isEmpty && target.name === 'Main account')
+  const canSetOpening = isEmpty && parsed.complete && parsed.opening !== null
   const own = final.filter(g => g.category === TRANSFER).reduce((n, g) => n + g.entries.length, 0)
 
   const asked = final.filter(g => g.ask)
@@ -110,8 +117,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
 
   function handleImport() {
     onImport(buildImport({
-      groups: chosen, accounts, accountId, source,
-      opening: canSetOpening && setsOpening ? statement.opening : null,
+      groups: chosen, accounts, accountId, source, name: newName, rename,
+      opening: canSetOpening && setsOpening ? parsed.opening : null,
     }))
   }
 
@@ -131,7 +138,7 @@ export default function StatementImport({ file: dropped, transactions, accounts,
         <label className={over ? 'drop-zone is-over' : 'drop-zone'} {...dropProps}>
           <strong style={{ overflowWrap: 'anywhere' }}>{file ? file.name : 'Drop your statement here, or choose a file'}</strong>
           <span className="quiet" style={{ display: 'block', marginTop: 4 }}>
-            {file ? 'Drop or choose another file to replace it.' : 'OPay or Access Bank PDF, or CSV or Excel from any bank. It’s read on this device and never uploaded.'}
+            {file ? 'Drop or choose another file to replace it.' : 'PDF, CSV or Excel from any bank. It’s read on this device and never uploaded.'}
           </span>
           <input
             type="file" aria-label="Statement file" className="visually-hidden" accept=".pdf,.csv,.txt,.xlsx,.xls"
@@ -159,7 +166,7 @@ export default function StatementImport({ file: dropped, transactions, accounts,
         {status.step === 'ready' && (
           <>
             {result.rows && (
-              <details open={parsed.entries.length === 0}>
+              <details open={parsed.entries.length === 0 || Boolean(parsed.difference) || parsed.unclear}>
                 <summary style={{ cursor: 'pointer' }}>Columns and date format</summary>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>
                   {Object.entries(COLUMN_LABELS).map(([name, label]) => (
@@ -185,17 +192,23 @@ export default function StatementImport({ file: dropped, transactions, accounts,
               <p style={{ fontWeight: 600 }}>
                 {plural(parsed.entries.length, 'transaction')} found{duplicates > 0 && `, ${duplicates.toLocaleString()} already recorded`}.
               </p>
-              {statement?.difference === 0 && (
+              {parsed.difference === 0 && (
                 <p className="is-in">
-                  {statement.complete
-                    ? `Checked: these add up exactly to the closing balance of ${fmt(statement.closing)}.`
+                  {parsed.complete
+                    ? `Checked: these add up exactly to the closing balance of ${fmt(parsed.closing)}.`
                     : 'Checked: every row adds up to the statement’s own balances.'}
                 </p>
               )}
-              {Boolean(statement?.difference) && (
+              {Boolean(parsed.difference) && (
                 <p role="alert" className="is-bad">
-                  These are {fmt(Math.abs(statement.difference))} away from the statement’s closing balance, so something may be missing or read wrongly.
+                  These are {fmt(Math.abs(parsed.difference))} away from the statement’s closing balance, so something may be missing or read wrongly.{result.rows && ' Check the columns above.'}
                 </p>
+              )}
+              {parsed.unclear && (
+                <p role="alert" className="is-bad">This statement doesn’t show which amounts came in and which went out, so all are listed as money in. Check the columns above.</p>
+              )}
+              {parsed.difference === null && !parsed.unclear && parsed.entries.length > 0 && (
+                <p className="quiet">There’s no running balance to check these against, so compare the totals with your bank.</p>
               )}
               {statement?.reversed > 0 && <p className="quiet">Left out {plural(statement.reversed, 'failed transfer')} that the bank reversed.</p>}
               {parsed.sweeps > 0 && <p className="quiet">Left out {plural(parsed.sweeps, 'automatic OWealth move')}, which would count your money twice.</p>}
@@ -206,14 +219,19 @@ export default function StatementImport({ file: dropped, transactions, accounts,
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: '0.8rem 1.5rem' }}>
               <Labelled label="Into account">
                 <Field as="select" value={accountId} onChange={e => { setChosenAccount(e.target.value); setEdits({}) }}>
-                  {accounts.filter(a => !a.untracked).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  {accounts.filter(a => !a.untracked).map(a => <option key={a.id} value={a.id}>{a.name}{rename && a.id === accountId ? ` (renamed to ${source})` : ''}</option>)}
                   <option value={NEW_ACCOUNT}>New account{source ? `: ${source}` : ''}</option>
                 </Field>
               </Labelled>
+              {accountId === NEW_ACCOUNT && (
+                <Labelled label="Account name">
+                  <Field value={newName} placeholder={source ?? 'e.g. GTBank'} onChange={e => setNewName(e.target.value)} />
+                </Labelled>
+              )}
               {canSetOpening && (
                 <label style={{ display: 'flex', gap: 10, alignItems: 'center', paddingBottom: 8 }}>
                   <input type="checkbox" checked={setsOpening} onChange={e => setSetsOpening(e.target.checked)} />
-                  Set its opening balance to {fmt(statement.opening)}
+                  Set its opening balance to {fmt(parsed.opening)}
                 </label>
               )}
               {duplicates > 0 && (

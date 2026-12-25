@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { accessPages, opayPages, opayTables } from '../../test/statement'
+import { accessPages, bankPages, opayPages, opayTables } from '../../test/statement'
 import { isAccess, parseAccess } from './access'
 import { isOPay, isOPayTable, parseOPay, parseOPayTable } from './opay'
 import { NEW_ACCOUNT, buildImport, groupByPayee } from './importBatch'
-import { markDuplicates, readStatement } from './csv'
+import { detectColumns, markDuplicates, parseCSV, readStatement } from './csv'
+import { findBank, isHolder, tidyTransfer } from './banks'
+import { readPDFTable } from './pdfTable'
 import { makeCategoriser, payeeOf } from './smart'
-import { accountBalance, totalBalance, totals } from './money'
+import { accountBalance, moved, totalBalance, totals } from './money'
 
 const main = { id: 'main', name: 'Main account', opening: 0, everyday: true }
 const past = (description, category, type = 'expense') => ({ id: description, date: '2026-01-01', type, amount: 1, description, category })
@@ -112,6 +114,83 @@ describe('Access Bank statements', () => {
       expect([balance('OPay'), balance('Access Bank')]).toEqual([72000.25, 203989.25])
       expect(totals(transactions).expense).toBe(3500.5 + 1510.75)
     }
+  })
+})
+
+describe('any bank’s PDF', () => {
+  const read = options => {
+    const table = readPDFTable(bankPages(options))
+    return { ...table, ...readStatement(table.rows, { ...detectColumns(table.rows), order: 'dmy' }, { holder: table.holder }) }
+  }
+  const expected = [
+    ['2026-03-01', 'in', 90000, 'Transfer from EXAMPLE WORKS LIMITED, March salary', false],
+    ['2026-03-02', 'out', 1500, 'Transfer to GRACE OBI, for fuel', false],
+    ['2026-03-03', 'out', 20000, 'Transfer to ADA TESTER', true],
+    ['2026-03-04', 'out', 2500.5, 'POS PURCHASE MAMA PUT KITCHEN LAGOS NG', false],
+  ]
+  const summary = entries => entries.map(e => [e.date, e.flow, e.amount, e.description, e.own]).sort((a, b) => a[0].localeCompare(b[0]))
+
+  it.each([
+    ['wrapped text below the row', {}],
+    ['wrapped text centred on the row', { style: 'middle' }],
+    ['newest first', { newestFirst: true }],
+    ['a DR/CR column', { amounts: 'drcr' }],
+    ['amounts with no sign', { amounts: 'plain' }],
+    ['amounts with no sign, newest first', { amounts: 'plain', newestFirst: true }],
+    ['several pages', { perPage: 2, style: 'middle' }],
+  ])('reads %s', (_, options) => {
+    const result = read(options)
+    expect(result).toMatchObject({ source: 'Zenith Bank', holder: 'ADA EXAMPLE TESTER', opening: 1000, closing: 66999.5, difference: 0, complete: true, skipped: 0 })
+    expect(summary(result.entries)).toEqual(expected)
+  })
+  it('says when there’s nothing to check against', () => {
+    const result = read({ balance: false })
+    expect(result).toMatchObject({ difference: null, complete: false, unclear: false })
+    expect(summary(result.entries)).toEqual(expected)
+    expect(read({ balance: false, amounts: 'plain' }).unclear).toBe(true)
+  })
+  it('notices a missing row', () => {
+    const { rows } = readPDFTable(bankPages())
+    rows.splice(3, 1)
+    expect(readStatement(rows, { ...detectColumns(rows), order: 'dmy' }).difference).not.toBe(0)
+  })
+  it('finds no table in a letter', () => {
+    expect(readPDFTable([[{ s: 'Dear customer, your balance on this date is below.', x: 40, y: 40, w: 200 }]])).toBe(null)
+  })
+  it('uses the running balance to tell a reversal from a payment', () => {
+    const rows = parseCSV('Date,Description,Debit,Credit,Balance\n01/03/2026,Lunch,500,,500\n02/03/2026,Lunch reversed,-500,,1000\n')
+    const result = readStatement(rows, { ...detectColumns(rows), order: 'dmy' })
+    expect(result).toMatchObject({ difference: 0, opening: 1000 })
+    expect(result.entries.map(e => e.flow)).toEqual(['out', 'in'])
+  })
+})
+
+describe('bank wording', () => {
+  it('names the bank', () => {
+    expect(findBank(['Guaranty Trust Bank Ltd', 'www.gtbank.com'])).toBe('GTBank')
+    expect(findBank(['Some other bank'])).toBe(undefined)
+  })
+  it('tidies transfers and leaves the rest alone', () => {
+    expect(tidyTransfer('NIP/UBA/GRACE OBI/rent/000012345678', 'out')).toBe('Transfer to GRACE OBI, rent')
+    expect(tidyTransfer('POS/SHOPRITE LEKKI', 'out')).toBe('POS/SHOPRITE LEKKI')
+    expect(tidyTransfer('Transfer to GRACE OBI', 'out')).toBe('Transfer to GRACE OBI')
+  })
+  it('doesn’t mistake a relative for the holder', () => {
+    expect(isHolder('TESTER ADA', 'ADA EXAMPLE TESTER')).toBe(true)
+    expect(isHolder('BAYO TESTER', 'ADA EXAMPLE TESTER')).toBe(false)
+    expect(isHolder('TESTER', 'ADA EXAMPLE TESTER')).toBe(false)
+  })
+})
+
+describe('one bank at a time', () => {
+  it('shows transfers from that bank’s side', () => {
+    const all = [
+      { type: 'transfer', amount: 30, accountId: 'a', toAccountId: 'b' },
+      { type: 'transfer', amount: 5, accountId: 'b', toAccountId: 'a' },
+      { type: 'expense', amount: 9, accountId: 'a' },
+    ]
+    expect(moved(all, 'a')).toEqual({ movedIn: 5, movedOut: 30 })
+    expect(moved(all, 'b')).toEqual({ movedIn: 30, movedOut: 5 })
   })
 })
 

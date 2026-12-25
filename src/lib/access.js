@@ -1,6 +1,6 @@
+import { isHolder } from './banks'
 import { parseAmount, parseDate } from './csv'
 import { sum } from './money'
-import { isHolder } from './opay'
 
 // Reads an Access Bank statement PDF from positioned text: one list per page of
 // { s: text, x, y } with y measured from the top.

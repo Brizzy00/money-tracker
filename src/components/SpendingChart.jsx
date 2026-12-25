@@ -3,10 +3,10 @@ import { fmt, fmtShort } from '../utils/format'
 import { totals } from '../lib/money'
 import { Section } from './ui'
 
-export default function SpendingChart({ transactions, fiscalStartDay, currentMonth }) {
+export default function SpendingChart({ allTransactions, transactions, showLeft, fiscalStartDay, currentMonth }) {
   const data = [0, -1, -2, -3, -4, -5].map(n => {
     const ym = shiftMonth(currentMonth, n)
-    const { start, end } = periodRange(ym, transactions, fiscalStartDay)
+    const { start, end } = periodRange(ym, allTransactions, fiscalStartDay)
     const label = new Date(ym.year, ym.month, 1).toLocaleDateString('en-US', { month: 'short' })
     return { label, ...totals(transactions.filter(t => t.date >= start && t.date <= end)) }
   }).filter(d => d.income > 0 || d.expense > 0)
@@ -24,7 +24,7 @@ export default function SpendingChart({ transactions, fiscalStartDay, currentMon
             <th aria-hidden="true" />
             <th scope="col"><span className="key"><span className="swatch bar-in" />In</span></th>
             <th scope="col"><span className="key"><span className="swatch" />Out</span></th>
-            <th scope="col">Left over</th>
+            {showLeft && <th scope="col">Left over</th>}
           </tr>
         </thead>
         <tbody>
@@ -37,7 +37,7 @@ export default function SpendingChart({ transactions, fiscalStartDay, currentMon
               </td>
               <td title={fmt(income)}>{fmtShort(income)}</td>
               <td title={fmt(expense)}>{fmtShort(expense)}</td>
-              <td title={fmt(net)} className={net < 0 ? 'is-bad' : undefined} style={{ fontWeight: 600 }}>{fmtShort(net)}</td>
+              {showLeft && <td title={fmt(net)} className={net < 0 ? 'is-bad' : undefined} style={{ fontWeight: 600 }}>{fmtShort(net)}</td>}
             </tr>
           ))}
         </tbody>

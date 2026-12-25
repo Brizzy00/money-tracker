@@ -4,32 +4,34 @@ import { Section } from './ui'
 import { Amount } from './TransactionList'
 import { compareMonths, periodRange } from '../utils/fiscal'
 import { byDateDesc, fmt, fmtDay } from '../utils/format'
-import { safeToSpend, spendByCategory, sum, totalBalance, totals } from '../lib/money'
+import { accountBalance, moved, safeToSpend, spendByCategory, sum, totalBalance, totals, touches } from '../lib/money'
 import { upcoming } from '../lib/recurring'
 
-export default function Dashboard({ transactions, budgets, rules, accounts, today, selectedMonth, currentMonth, fiscalStartDay }) {
-  const { start, end } = periodRange(selectedMonth, transactions, fiscalStartDay)
+export default function Dashboard({ allTransactions, transactions, bank, budgets, rules, accounts, today, selectedMonth, currentMonth, fiscalStartDay }) {
+  const { start, end } = periodRange(selectedMonth, allTransactions, fiscalStartDay)
   const isCurrent = compareMonths(selectedMonth, currentMonth) === 0
 
   const inPeriod = transactions.filter(t => t.date >= start && t.date <= end)
   const { income, expense, net } = totals(inPeriod)
   const spent = spendByCategory(inPeriod)
   const recent = transactions.filter(t => t.date <= today).sort(byDateDesc).slice(0, 5)
-  const balance = totalBalance(accounts, transactions, today)
+  const balance = totalBalance(accounts, allTransactions, today)
+  const { movedIn, movedOut } = bank ? moved(inPeriod, bank.id) : { movedIn: 0, movedOut: 0 }
+  const bankBalance = bank ? accountBalance(bank, transactions, isCurrent ? today : end) : 0
 
   // The biggest categories, plus any budget that's nearly used up.
   const sorted = Object.entries(spent).sort((a, b) => b[1] - a[1])
-  const categories = sorted.filter(([cat, amount], i) => i < 6 || (budgets[cat] && amount >= budgets[cat] * 0.75))
+  const categories = sorted.filter(([cat, amount], i) => i < 6 || (!bank && budgets[cat] && amount >= budgets[cat] * 0.75))
 
-  const safe = isCurrent ? safeToSpend({ accounts, transactions, rules, today, periodEnd: end }) : null
+  const safe = isCurrent && !bank ? safeToSpend({ accounts, transactions, rules, today, periodEnd: end }) : null
   const due = isCurrent
     ? [
-        ...upcoming(rules, today, end).map(({ rule, date }) => ({ ...rule, id: `${rule.id}:${date}`, date })),
+        ...upcoming(bank ? rules.filter(r => touches(r, bank.id)) : rules, today, end).map(({ rule, date }) => ({ ...rule, id: `${rule.id}:${date}`, date })),
         ...transactions.filter(t => t.date > today && t.date <= end),
       ].sort((a, b) => a.date.localeCompare(b.date))
     : []
 
-  if (transactions.length === 0 && balance === 0) {
+  if (allTransactions.length === 0 && balance === 0) {
     return (
       <div style={{ maxWidth: '32rem', paddingBlock: '2rem' }}>
         <h2 style={{ fontSize: '1.8rem' }}>No transactions yet</h2>
@@ -43,7 +45,14 @@ export default function Dashboard({ transactions, budgets, rules, accounts, toda
   return (
     <div className="stack">
       <div>
-        {safe ? (
+        {bank ? (
+          <>
+            <p className={bankBalance < 0 ? 'figure is-bad' : 'figure'}>{fmt(bankBalance)}</p>
+            <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>
+              in {bank.name} {isCurrent ? 'today' : `on ${fmtDay(end, true)}`}
+            </p>
+          </>
+        ) : safe ? (
           <div data-testid="safe-to-spend">
             <p className={safe.amount < 0 ? 'figure is-bad' : 'figure'}>{fmt(Math.abs(safe.amount))}</p>
             <p style={{ fontSize: '1.15rem', fontWeight: 600, marginTop: 10 }}>
@@ -71,24 +80,31 @@ export default function Dashboard({ transactions, budgets, rules, accounts, toda
       <dl className="facts">
         <div><dt>Money in</dt><dd className="is-in">{fmt(income)}</dd></div>
         <div><dt>Money out</dt><dd>{fmt(expense)}</dd></div>
-        <div><dt>Balance today, all accounts</dt><dd className={balance < 0 ? 'is-bad' : undefined}>{fmt(balance)}</dd></div>
+        {bank ? (
+          <>
+            <div><dt>Moved in from your accounts</dt><dd>{fmt(movedIn)}</dd></div>
+            <div><dt>Moved out to your accounts</dt><dd>{fmt(movedOut)}</dd></div>
+          </>
+        ) : (
+          <div><dt>Balance today, all accounts</dt><dd className={balance < 0 ? 'is-bad' : undefined}>{fmt(balance)}</dd></div>
+        )}
       </dl>
 
       <div className="columns">
         {categories.length > 0 && (
           <Section title="Where it went">
             <ul className="rows">
-              {categories.map(([cat, amount]) => <CategoryRow key={cat} name={cat} amount={amount} budget={budgets[cat]} />)}
+              {categories.map(([cat, amount]) => <CategoryRow key={cat} name={cat} amount={amount} budget={bank ? undefined : budgets[cat]} />)}
             </ul>
           </Section>
         )}
         <div className="stack">
-          {due.length > 0 && <Section title="Due before payday"><EntryList items={due} /></Section>}
-          {recent.length > 0 && <Section title="Latest"><EntryList items={recent} /></Section>}
+          {due.length > 0 && <Section title="Due before payday"><EntryList items={due} bank={bank} /></Section>}
+          {recent.length > 0 && <Section title="Latest"><EntryList items={recent} bank={bank} /></Section>}
         </div>
       </div>
 
-      <SpendingChart transactions={transactions} fiscalStartDay={fiscalStartDay} currentMonth={currentMonth} />
+      <SpendingChart allTransactions={allTransactions} transactions={transactions} showLeft={!bank} fiscalStartDay={fiscalStartDay} currentMonth={currentMonth} />
     </div>
   )
 }
@@ -117,14 +133,14 @@ function CategoryRow({ name, amount, budget }) {
   )
 }
 
-function EntryList({ items }) {
+function EntryList({ items, bank }) {
   return (
     <ul className="rows">
       {items.map(tx => (
         <li key={tx.id} className="row">
           <span className="quiet" style={{ width: '3.6rem', flexShrink: 0 }}>{fmtDay(tx.date)}</span>
           <span className="row-main row-name">{tx.description || tx.category}</span>
-          <Amount tx={tx} />
+          <Amount tx={tx} bank={bank} />
         </li>
       ))}
     </ul>

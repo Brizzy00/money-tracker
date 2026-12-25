@@ -1,6 +1,8 @@
 import { isAccess, parseAccess } from './access'
-import { parseCSV } from './csv'
+import { detectColumns, parseCSV } from './csv'
+import { findBank } from './banks'
 import { isOPay, isOPayTable, parseOPay, parseOPayTable } from './opay'
+import { findHolder, readPDFTable } from './pdfTable'
 
 // The PDF and Excel readers are large, so they load only when needed.
 
@@ -32,7 +34,7 @@ async function readPDF(file, password, onProgress) {
       const page = await doc.getPage(n)
       const { height } = page.getViewport({ scale: 1 })
       const { items } = await page.getTextContent()
-      pages.push(items.filter(i => i.str?.trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], y: height - i.transform[5] })))
+      pages.push(items.filter(i => i.str?.trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], y: height - i.transform[5], w: i.width })))
       page.cleanup()
     }
     return pages
@@ -56,20 +58,26 @@ async function readExcel(file) {
 }
 
 // Returns { statement } for a recognised statement, or { rows } for a table whose
-// columns still need to be matched.
+// columns still need to be matched, with the bank and account holder if known.
 export async function readStatementFile(file, { password, onProgress } = {}) {
   const name = file.name.toLowerCase()
   if (name.endsWith('.pdf') || file.type === 'application/pdf') {
     const pages = await readPDF(file, password, onProgress)
     if (pages.every(p => p.length === 0)) throw new Error('This PDF is a scan or photo, so there’s no text to read')
     if (isAccess(pages)) return { statement: parseAccess(pages) }
-    if (!isOPay(pages)) throw new Error('Only OPay and Access Bank PDFs can be read for now. For other banks, use a CSV or Excel statement')
-    return { statement: parseOPay(pages) }
+    if (isOPay(pages)) return { statement: parseOPay(pages) }
+    const table = readPDFTable(pages)
+    if (!table) throw new Error('No table of transactions was found in this PDF. If your bank offers a CSV or Excel statement, try that')
+    return table
   }
   if (name.endsWith('.xls')) throw new Error('Old .xls files can’t be read. Open it in Excel and save it as .xlsx or CSV')
   const tables = name.endsWith('.xlsx') ? await readExcel(file) : [parseCSV(await file.text())]
   if (isOPayTable(tables)) return { statement: parseOPayTable(tables) }
   const rows = tables.reduce((most, t) => t.length > most.length ? t : most, [])
   if (rows.length < 2) throw new Error('No rows were found in this file')
-  return { rows }
+  const above = rows.slice(0, detectColumns(rows).headerRow)
+  return {
+    rows, source: findBank(above.flat()),
+    holder: findHolder(above.map(r => ({ tokens: r.filter(Boolean).map(t => ({ s: t, x0: 0 })) }))),
+  }
 }

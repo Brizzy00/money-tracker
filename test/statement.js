@@ -139,3 +139,61 @@ export async function opayPDF({ password, pages = opayPages() } = {}) {
   await done
   return Buffer.concat(chunks)
 }
+
+// Made-up statements in the styles different banks use. Every one records the
+// same four payments, so every one should read the same.
+const PAYMENTS = [
+  ['01-Mar-2026', 'NIP/GTBANK/EXAMPLE WORKS LIMITED/March salary/000013260301', 0, 90000, 91000],
+  ['02-Mar-2026', 'NIP TRANSFER TO GRACE OBI/UBA/for fuel', 1500, 0, 89500],
+  ['03-Mar-2026', 'MOBILE TRF TO ADA TESTER/OPAY', 20000, 0, 69500],
+  ['04-Mar-2026', 'POS PURCHASE MAMA PUT KITCHEN LAGOS NG', 2500.5, 0, 66999.5],
+]
+const LINES = {
+  one: t => [t],
+  // Broken after about 24 letters, as in a narrow column.
+  wrapped: t => t.split(/(?<=[\s/])/).reduce((lines, w) => {
+    if (lines.length && (lines.at(-1) + w).length <= 24) lines[lines.length - 1] += w
+    else lines.push(w)
+    return lines
+  }, []).map(l => l.trim()),
+}
+const width = s => s.length * 4
+
+// style: 'top' prints a description below the row's first line, 'middle' centres
+// it. amounts: 'split', 'drcr' (a DR/CR column) or 'plain' (no sign at all).
+export function bankPages({ style = 'top', amounts = 'split', newestFirst = false, balance = true, perPage = 4 } = {}) {
+  const labels = [
+    { x: 40, lines: ['Trans', 'Date'] }, { x: 110, lines: ['Narration'] },
+    ...(amounts === 'split' ? [{ x: 290, lines: ['Debit', '(NGN)'] }, { x: 370, lines: ['Credit', '(NGN)'] }]
+      : [{ x: 290, lines: ['Amount'] }, ...(amounts === 'drcr' ? [{ x: 380, lines: ['DR/CR'] }] : [])]),
+    ...(balance ? [{ x: 450, lines: ['Balance'] }] : []),
+  ]
+  const edge = Object.fromEntries(labels.map(l => [l.lines[0], l.x + Math.max(...l.lines.map(width))]))
+  const list = newestFirst ? [...PAYMENTS].reverse() : PAYMENTS
+  const pages = []
+  for (let start = 0; start < list.length; start += perPage) {
+    const page = []
+    const text = (x, y, s) => page.push({ s, x, y, w: width(s) })
+    const right = (label, y, s) => edge[label] && text(edge[label] - width(s), y, s)
+    if (start === 0) {
+      text(40, 40, 'Zenith Bank Plc')
+      text(40, 60, 'Account Name:'); text(130, 60, 'ADA EXAMPLE TESTER')
+      text(40, 72, 'Account Number:'); text(130, 72, '0001112223')
+    }
+    for (const l of labels) l.lines.forEach((s, i) => text(l.x, 100 + i * 9, s))
+    let y = 140
+    for (const [date, description, debit, credit, after] of list.slice(start, start + perPage)) {
+      const lines = LINES.wrapped(description)
+      text(40, y, date)
+      if (amounts === 'split') { right('Debit', y, debit ? money(debit) : '-'); right('Credit', y, credit ? money(credit) : '-') }
+      else right('Amount', y, money(debit || credit))
+      if (amounts === 'drcr') text(380, y, debit ? 'DR' : 'CR')
+      if (balance) right('Balance', y, money(after))
+      lines.forEach((l, i) => text(110, y + (style === 'middle' ? i - (lines.length - 1) / 2 : i) * 9, l))
+      y += 50
+    }
+    text(40, 780, `Page ${pages.length + 1}. Transfers to Kuda and OPay may take a day.`)
+    pages.push(page)
+  }
+  return pages
+}

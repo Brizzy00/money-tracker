@@ -1,3 +1,4 @@
+import { isHolder } from './banks'
 import { SWEEP, parseAmount, parseDate } from './csv'
 import { sum } from './money'
 
@@ -116,15 +117,6 @@ function readSections(pages) {
   }
   if (loose.length && previous && previous.lines.length === 0) previous.lines.push(...loose)
   return sections
-}
-
-const words = s => new Set(s.toUpperCase().match(/[A-Z]+/g) ?? [])
-
-// The account holder, whatever order the bank prints the names in and even if
-// it leaves one out. At least two names must match, with no extra ones.
-export function isHolder(name, holder) {
-  const [x, y] = [words(name), words(holder)]
-  return x.size >= 2 && [...x].every(w => y.has(w))
 }
 
 // "Transfer to ADA OBI | GTBank | 0123456789 | rent" becomes

@@ -58,7 +58,7 @@ const NAMES = {
 }
 
 const match = (rules, text) => rules.find(([, pattern]) => pattern.test(text))?.[0] ?? null
-const isTransfer = description => /^\s*transfer (to|from)\b/i.test(description)
+const isTransfer = description => /^\s*(?:(?:nip|mobile|web|app|instant|online|ussd)\W+)*(transfer|trf|tfr)\b/i.test(description)
 
 // "Transfer to ADA OBI, for fuel" has the note "for fuel".
 function noteOf(description) {
@@ -76,7 +76,7 @@ export function categoryFromNote(type, description) {
 // Who the money went to or came from, without the words banks add around it.
 export function payeeOf(description) {
   const name = normalise((description ?? '').split(/[|,]/)[0])
-    .replace(/^((transfer|trf|nip|pos|web|card|payment|purchase|opay|to|from|at)\b ?)+/, '')
+    .replace(/^((transfer|trf|tfr|nip|mobile|pos|web|card|payment|purchase|opay|to|from|at)\b ?)+/, '')
     .trim()
   return name || normalise(description)
 }

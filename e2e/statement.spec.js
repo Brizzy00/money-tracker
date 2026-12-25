@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import writeXlsxFile from 'write-excel-file/node'
-import { accessPages, opayPDF, opayTables } from '../test/statement.js'
+import { accessPages, bankPages, opayPDF, opayTables } from '../test/statement.js'
 
 const pdf = async options => ({ name: 'opay.pdf', mimeType: 'application/pdf', buffer: await opayPDF(options) })
 const saved = (page, name) => page.evaluate(k => JSON.parse(localStorage.getItem(`money-tracker-${k}`)), name)
@@ -154,4 +154,45 @@ test('reads an Access Bank PDF and starts months on its salary', async ({ page }
   await dialog.getByRole('button', { name: 'Import 8 transactions' }).click()
   const all = await saved(page, 'transactions')
   expect(all.filter(t => t.category === 'Salary').map(t => t.date).sort()).toEqual(['2026-03-25', '2026-04-25'])
+})
+
+test('reads a PDF from a bank it has no special reader for', async ({ page }) => {
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(await pdf({ pages: bankPages({ style: 'middle' }) }))
+  await expect(dialog).toContainText('add up exactly to the closing balance of ₦66,999.50')
+  await dialog.getByLabel('Into account').selectOption({ label: 'New account: Zenith Bank' })
+  await dialog.getByRole('button', { name: 'Import 4 transactions' }).click()
+  expect((await saved(page, 'accounts')).map(a => a.name)).toContain('Zenith Bank')
+})
+
+test('shows one bank at a time, with months still starting on payday', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-03-28T10:00:00+01:00'))
+  await page.reload()
+  for (const pages of [undefined, accessPages()]) {
+    const dialog = await openImport(page)
+    await dialog.getByLabel('Statement file').setInputFiles(await pdf(pages && { pages }))
+    await dialog.getByRole('button', { name: /^Import \d/ }).click()
+    await expect(dialog).toBeHidden()
+  }
+  await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
+  const banks = page.getByRole('group', { name: 'Show' })
+  await expect(banks.getByRole('button')).toHaveText([/All accounts/, /OPay/, /Access Bank/])
+  const period = await page.locator('.period-bar').innerText()
+  await banks.getByRole('button', { name: /OPay/ }).click()
+  await expect(page.getByText('in OPay today')).toBeVisible()
+  await expect(page.locator('.figure')).toHaveText('₦72,000.25')
+  expect(await page.locator('.period-bar').innerText()).toBe(period)
+
+  // The choice carries over to Transactions.
+  await page.getByRole('navigation').getByRole('button', { name: 'Transactions' }).click()
+  await page.getByLabel('Dates').selectOption('all')
+  await expect(page.getByText('MAMA PUT KITCHEN').first()).toBeVisible()
+  await expect(page.getByText('MUSA BELLO')).toHaveCount(0)
+  await banks.getByRole('button', { name: /Access Bank/ }).click()
+  await expect(page.getByText('MUSA BELLO')).toBeVisible()
+  await expect(page.getByText('MAMA PUT KITCHEN')).toHaveCount(0)
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Accounts' }).click()
+  await page.getByRole('button', { name: 'View OPay' }).click()
+  await expect(page.getByText('in OPay today')).toBeVisible()
 })

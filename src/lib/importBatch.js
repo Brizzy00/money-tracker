@@ -44,18 +44,18 @@ export function groupByPayee(entries, categorise, split = new Set()) {
 }
 
 // Turns the chosen groups into transactions, creating accounts where needed.
-export function buildImport({ groups, accounts, accountId, source, opening }) {
+export function buildImport({ groups, accounts, accountId, source, name, rename = false, opening }) {
   let next = accounts
   let target = accountId
   if (accountId === NEW_ACCOUNT) {
     target = crypto.randomUUID()
-    next = [...next, { id: target, name: source ?? 'New account', opening: opening ?? 0, everyday: true }]
-  } else if (opening !== null) {
+    next = [...next, { id: target, name: name?.trim() || source || 'New account', opening: opening ?? 0, everyday: true }]
+  } else if (opening != null) {
     next = next.map(a => a.id === target ? { ...a, opening } : a)
   }
 
   // Remembered so the next statement goes to the same account.
-  next = next.map(a => a.id === target ? { ...a, hasStatement: true, ...(source && { source }) } : a)
+  next = next.map(a => a.id === target ? { ...a, hasStatement: true, ...(source && { source }), ...(source && rename && { name: source }) } : a)
 
   // Transfers go to the account named after that bank, or to a catch-all. An
   // account with its own statement already gets its side of the transfer from

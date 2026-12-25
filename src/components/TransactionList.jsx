@@ -2,22 +2,23 @@ import { useState } from 'react'
 import { Button, Field, IconButton } from './ui'
 import { periodRange } from '../utils/fiscal'
 import { byDateDesc, fmt, fmtDay, parseLocalDate } from '../utils/format'
-import { accountOf, totals } from '../lib/money'
+import { accountOf, moved, totals } from '../lib/money'
 import { download, toCSV } from '../lib/csv'
 
-export function Amount({ tx }) {
-  const sign = { income: '+', expense: '−', transfer: '' }[tx.type]
+// Seen from one bank, a transfer either came in or went out.
+export function Amount({ tx, bank }) {
+  const arrived = tx.type === 'income' || (tx.type === 'transfer' && bank && tx.toAccountId === bank.id)
+  const sign = arrived ? '+' : tx.type === 'expense' || bank ? '−' : ''
   return <span className={tx.type === 'income' ? 'amount is-in' : 'amount'}>{sign}{fmt(tx.amount)}</span>
 }
 
-export default function TransactionList({ transactions, accounts, today, onEdit, onDelete, onAdd, onImport, selectedMonth, fiscalStartDay }) {
+export default function TransactionList({ allTransactions, transactions, accounts, bank, today, onEdit, onDelete, onAdd, onImport, selectedMonth, fiscalStartDay }) {
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState('period')
   const [type, setType] = useState('all')
   const [category, setCategory] = useState('all')
-  const [account, setAccount] = useState('all')
 
-  const { start, end } = periodRange(selectedMonth, transactions, fiscalStartDay)
+  const { start, end } = periodRange(selectedMonth, allTransactions, fiscalStartDay)
   const inScope = scope === 'all' ? transactions : transactions.filter(t => t.date >= start && t.date <= end)
 
   // A chosen category stays listed even when this period has none of it.
@@ -28,10 +29,10 @@ export default function TransactionList({ transactions, accounts, today, onEdit,
     (!query || `${t.description ?? ''}\n${t.category}`.toLowerCase().includes(query))
     && (type === 'all' || t.type === type)
     && (category === 'all' || t.category === category)
-    && (account === 'all' || accountOf(t) === account || t.toAccountId === account)
   ).sort(byDateDesc)
 
   const { income, expense, net } = totals(filtered)
+  const { movedIn, movedOut } = bank ? moved(filtered, bank.id) : { movedIn: 0, movedOut: 0 }
   const days = new Map()
   for (const t of filtered) days.set(t.date, [...(days.get(t.date) ?? []), t])
 
@@ -59,12 +60,6 @@ export default function TransactionList({ transactions, accounts, today, onEdit,
           <option value="all">All categories</option>
           {categories.map(c => <option key={c}>{c}</option>)}
         </Field>
-        {accounts.length > 1 && (
-          <Field as="select" aria-label="Account" value={account} onChange={e => setAccount(e.target.value)}>
-            <option value="all">All accounts</option>
-            {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </Field>
-        )}
         <Button onClick={onImport}>Import statement</Button>
         {filtered.length > 0 && (
           <Button onClick={() => download(`\uFEFF${toCSV(filtered, accounts)}`, `transactions-${today}.csv`, 'text/csv;charset=utf-8')}>
@@ -77,16 +72,23 @@ export default function TransactionList({ transactions, accounts, today, onEdit,
         <dl className="facts" style={{ marginBlock: '1.75rem' }}>
           <div><dt>Money in</dt><dd className="is-in">{fmt(income)}</dd></div>
           <div><dt>Money out</dt><dd>{fmt(expense)}</dd></div>
-          <div><dt>{net < 0 ? 'Overspent' : 'Left over'}</dt><dd className={net < 0 ? 'is-bad' : undefined}>{fmt(Math.abs(net))}</dd></div>
+          {bank ? (
+            <>
+              <div><dt>Moved in from your accounts</dt><dd>{fmt(movedIn)}</dd></div>
+              <div><dt>Moved out to your accounts</dt><dd>{fmt(movedOut)}</dd></div>
+            </>
+          ) : (
+            <div><dt>{net < 0 ? 'Overspent' : 'Left over'}</dt><dd className={net < 0 ? 'is-bad' : undefined}>{fmt(Math.abs(net))}</dd></div>
+          )}
         </dl>
       )}
 
       {filtered.length === 0 && (
         <div style={{ paddingBlock: '2.5rem' }}>
           <p style={{ fontWeight: 600, marginBottom: 12 }}>
-            {transactions.length === 0 ? 'No transactions yet' : inScope.length === 0 ? 'No transactions in this period' : 'Nothing matches your filters'}
+            {allTransactions.length === 0 ? 'No transactions yet' : inScope.length === 0 ? 'No transactions in this period' : 'Nothing matches your filters'}
           </p>
-          {transactions.length === 0 && <Button variant="primary" onClick={onAdd}>Add your first transaction</Button>}
+          {allTransactions.length === 0 && <Button variant="primary" onClick={onAdd}>Add your first transaction</Button>}
         </div>
       )}
 
@@ -105,7 +107,7 @@ export default function TransactionList({ transactions, accounts, today, onEdit,
                     <p className="row-name">{tx.description || tx.category}</p>
                     <p className="quiet">{details(tx)}{tx.recurringId && ', repeats'}</p>
                   </div>
-                  <Amount tx={tx} />
+                  <Amount tx={tx} bank={bank} />
                   <div style={{ display: 'flex', flexShrink: 0, marginRight: -8 }}>
                     <IconButton label={`Edit ${tx.description || tx.category}`} onClick={() => onEdit(tx)}>
                       <svg width="15" height="15" viewBox="0 0 12 12" fill="none">

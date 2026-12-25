@@ -121,6 +121,10 @@ h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
 .segments button { background: none; border: 0; color: var(--text-2); font: inherit; font-size: 0.95rem; font-weight: 600; padding: 0.55rem; cursor: pointer; }
 .segments button:focus-visible { outline-offset: -4px; }
 .segments button[aria-pressed=true] { background: var(--btn); color: var(--btn-ink); }
+.banks { display: flex; gap: 0.5rem; overflow-x: auto; padding: 4px; margin: 1.25rem -4px 0; }
+.banks button { flex: 0 0 auto; display: grid; gap: 2px; text-align: left; background: none; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--text); font: inherit; font-weight: 600; padding: 0.5rem 0.9rem; cursor: pointer; }
+.banks button[aria-pressed=true] { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); }
+.bank-balance { font-size: 0.9rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ── Layout ── */
