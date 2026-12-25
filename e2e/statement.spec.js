@@ -35,8 +35,11 @@ test('drop an OPay PDF anywhere, import it, and match the bank balance', async (
   await dialog.getByRole('button', { name: 'Import 6 transactions' }).click()
 
   await expect(page.getByText('Imported 6 transactions')).toBeVisible()
-  await expect(page.locator('.facts')).toContainText('₦72,000.25')
+  await page.getByRole('navigation').getByRole('button', { name: 'Transactions' }).click()
+  await page.getByLabel('Dates').selectOption('all')
   await expect(page.locator('.facts')).toContainText('₦3,500.50')
+  await page.getByRole('navigation').getByRole('button', { name: 'Accounts' }).click()
+  await expect(page.getByText('₦72,000.25').first()).toBeVisible()
 
   // The same file again adds nothing.
   const again = await openImport(page)
@@ -180,7 +183,7 @@ test('shows one bank at a time, with months still starting on payday', async ({ 
   const period = await page.locator('.period-bar').innerText()
   await banks.getByRole('button', { name: /OPay/ }).click()
   await expect(page.getByText('in OPay today')).toBeVisible()
-  await expect(page.locator('.figure')).toHaveText('₦72,000.25')
+  await expect(page.locator('.figure')).toHaveText('₦72,000')
   expect(await page.locator('.period-bar').innerText()).toBe(period)
 
   // The choice carries over to Transactions.
@@ -203,6 +206,6 @@ test('money moved to untracked accounts is shown beside spending', async ({ page
   await dialog.getByRole('button', { name: 'Import 6 transactions' }).click()
   await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
   await page.getByRole('button', { name: 'Year', exact: true }).click()
-  await expect(page.locator('.figure')).toHaveText('₦3,500.50')
-  await expect(page.getByText('Another ₦25,000 was moved to accounts not tracked here')).toBeVisible()
+  await expect(page.locator('.figure')).toHaveText('₦3,501')
+  await expect(page.getByText('Another ₦25,000 went to accounts not tracked here')).toBeVisible()
 })

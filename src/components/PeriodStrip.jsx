@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { addDays, daysBetween } from '../utils/dates'
-import { fmt, fmtDay, parseLocalDate } from '../utils/format'
+import { fmtDay, fmtWhole, parseLocalDate } from '../utils/format'
 import { sum } from '../lib/money'
 
 // One column per day from payday to payday. Solid bars are spending, yellow
@@ -26,17 +26,18 @@ export default function PeriodStrip({ start, end, today, spending, due }) {
   const todayIndex = today >= start && today <= end ? daysBetween(start, today) : -1
 
   const picked = days.find(d => d.date === active)
-  let readout = `${fmt(totalSpent)} spent${totalDue > 0 ? `, ${fmt(totalDue)} still due` : ''}`
+  let readout = `${fmtWhole(totalSpent)} spent${totalDue > 0 ? `, ${fmtWhole(totalDue)} still due` : ''}`
   if (picked) {
     const day = parseLocalDate(picked.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-    const parts = [picked.spent > 0 && `${fmt(picked.spent)} spent`, picked.due > 0 && `${fmt(picked.due)} due`].filter(Boolean)
+    const parts = [picked.spent > 0 && `${fmtWhole(picked.spent)} spent`, picked.due > 0 && `${fmtWhole(picked.due)} due`].filter(Boolean)
     readout = `${day}: ${parts.join(', ') || (picked.date > today ? 'nothing due' : 'nothing spent')}`
   }
 
   return (
     <div>
+      <h2>Day by day</h2>
       <div className="strip-head">
-        <span style={{ fontWeight: 600 }}>{readout}</span>
+        <span>{readout}</span>
         <span>
           <span className="key"><span className="swatch" />Spent</span>
           {totalDue > 0 && <span className="key"><span className="swatch swatch-due" />Due</span>}
@@ -49,7 +50,7 @@ export default function PeriodStrip({ start, end, today, spending, due }) {
       )}
       <div
         className="strip" role="img" onPointerLeave={() => setActive(null)}
-        aria-label={`Spending by day, ${fmtDay(start)} to ${fmtDay(end)}: ${fmt(totalSpent)} spent, ${fmt(totalDue)} due`}
+        aria-label={`Spending by day, ${fmtDay(start)} to ${fmtDay(end)}: ${fmtWhole(totalSpent)} spent, ${fmtWhole(totalDue)} due`}
       >
         {days.map((d, i) => (
           <div

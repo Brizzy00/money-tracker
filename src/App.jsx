@@ -168,22 +168,24 @@ export default function App() {
           </Notice>
         )}
 
+        {PERIOD_TABS.includes(tab) && (
+          <div className="controls">
         {BANK_TABS.includes(tab) && tracked.length > 1 && (
           <BankPicker accounts={accounts} shown={tracked} transactions={transactions} today={today} value={bank?.id ?? null} onChange={setBankId} />
         )}
-        {PERIOD_TABS.includes(tab) && (
-          <MonthPicker
+                  <MonthPicker
             value={selectedMonth} range={year ? yearRange(year) : periodRange(selectedMonth, transactions, fiscalStartDay)}
             max={compareMonths(lastMonth, currentMonth) > 0 ? lastMonth : currentMonth} onChange={pickMonth}
             year={year} thisYear={thisYear} maxYear={Math.max(thisYear, Number(lastDate.slice(0, 4)))}
             onYear={canShowYear ? setPickedYear : undefined}
           />
+                  </div>
         )}
 
         {tab === 'Dashboard' && (
           <Dashboard
             {...period} transactions={shown} budgets={budgets} rules={rules} accounts={accounts} bank={bank}
-            today={today} currentMonth={currentMonth}
+            today={today} currentMonth={currentMonth} showsBalance={tracked.length > 1} onSeeAll={() => setTab('Transactions')}
           />
         )}
         {tab === 'Transactions' && (

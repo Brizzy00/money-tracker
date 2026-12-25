@@ -267,7 +267,7 @@ test('shows a whole year, and other years', async ({ page }) => {
   await expect(page.getByText('spent in 2026')).toBeVisible()
   await expect(page.getByText(/left over/i)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Month by month' })).toBeVisible()
-  await expect(page.getByRole('rowheader', { name: 'Feb' })).toBeVisible()
+  await expect(page.getByRole('row', { name: 'February ₦0 ₦5,000' })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Next year' })).toBeDisabled()
 
   await tab(page, 'Transactions')

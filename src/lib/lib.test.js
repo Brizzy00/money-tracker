@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { addMonths } from '../utils/dates'
-import { fmt, fmtShort } from '../utils/format'
+import { fmt, fmtWhole, shortName } from '../utils/format'
 import { periodContaining, periodRange, shiftMonth } from '../utils/fiscal'
 import { migrateRecurring, nextOccurrence, occurrencesBetween, resumeRule, runRules, upcoming } from './recurring'
 import { accountBalance, safeToSpend, sum, totals } from './money'
@@ -31,9 +31,14 @@ describe('formatting', () => {
     expect(fmt(12345.5)).toBe('₦12,345.50')
     expect(fmt(-50)).toBe('−₦50')
   })
-  it('rolls over to millions when rounding', () => {
-    expect(fmtShort(999_999)).toBe('₦1M')
-    expect(fmtShort(12_345)).toBe('₦12.3K')
+  it('drops kobo where they’re clutter', () => {
+    expect(fmtWhole(1234.5)).toBe('₦1,235')
+    expect(fmtWhole(-0.2)).toBe('₦0')
+  })
+  it('shortens bank descriptions', () => {
+    expect(shortName('Transfer to GRACE ADA OBI, for fuel')).toBe('Grace Ada Obi')
+    expect(shortName('Mama Put Kitchen')).toBe('Mama Put Kitchen')
+    expect(shortName(undefined)).toBe('')
   })
 })
 

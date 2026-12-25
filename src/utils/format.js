@@ -10,14 +10,14 @@ export function fmt(n) {
   }).format(n).replace('-', '−')
 }
 
-// Rounded amount, for tight spaces such as the chart.
-export function fmtShort(n) {
-  const sign = n < 0 ? '−' : ''
-  const abs = Math.abs(n)
-  const trim = v => v.toFixed(1).replace(/\.0$/, '')
-  if (abs >= 999_950) return `${sign}₦${trim(abs / 1_000_000)}M`
-  if (abs >= 1_000)   return `${sign}₦${trim(abs / 1_000)}K`
-  return `${sign}₦${trim(abs)}`
+// Whole naira, for places where kobo only add clutter.
+export const fmtWhole = n => fmt(Math.round(n) || 0)
+
+// "Transfer to GRACE ADA OBI, for fuel" becomes "Grace Ada Obi".
+export function shortName(description) {
+  const name = (description ?? '').replace(/^transfer (to|from) /i, '').split(/[,|]/)[0].trim()
+  if (/[a-z]/.test(name)) return name
+  return name.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (_, before, letter) => before + letter.toUpperCase())
 }
 
 export function fmtDay(dateStr, withYear = false) {
