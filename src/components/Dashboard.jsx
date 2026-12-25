@@ -4,7 +4,7 @@ import { Section } from './ui'
 import { Amount } from './TransactionList'
 import { compareMonths, periodRange } from '../utils/fiscal'
 import { byDateDesc, fmt, fmtDay } from '../utils/format'
-import { accountBalance, safeToSpend, spendByCategory, sum, totals } from '../lib/money'
+import { safeToSpend, spendByCategory, sum, totalBalance, totals } from '../lib/money'
 import { upcoming } from '../lib/recurring'
 
 export default function Dashboard({ transactions, budgets, rules, accounts, today, selectedMonth, currentMonth, fiscalStartDay }) {
@@ -15,7 +15,7 @@ export default function Dashboard({ transactions, budgets, rules, accounts, toda
   const { income, expense, net } = totals(inPeriod)
   const spent = spendByCategory(inPeriod)
   const recent = transactions.filter(t => t.date <= today).sort(byDateDesc).slice(0, 5)
-  const balance = sum(accounts, a => accountBalance(a, transactions, today))
+  const balance = totalBalance(accounts, transactions, today)
 
   // The biggest categories, plus any budget that's nearly used up.
   const sorted = Object.entries(spent).sort((a, b) => b[1] - a[1])

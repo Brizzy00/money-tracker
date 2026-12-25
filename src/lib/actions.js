@@ -22,6 +22,7 @@ export function saveTransaction(existing, form, today) {
       ...entry,
       date: form.date,
       ...(ruleId ? { recurringId: ruleId } : {}),
+      ...(existing?.ref ? { ref: existing.ref } : {}),
     }
     const changes = {
       transactions: existing ? replace(s.transactions, tx.id, () => tx) : [tx, ...s.transactions],
@@ -42,9 +43,13 @@ export const deleteTransaction = id =>
 export const addTransactions = txs =>
   store.update(s => ({ transactions: [...txs, ...s.transactions] }))
 
-export function deleteTransactions(ids) {
-  const gone = new Set(ids)
-  return store.update(s => ({ transactions: s.transactions.filter(t => !gone.has(t.id)) }))
+// Adds the transactions and any account changes they need in one step.
+export const importStatement = ({ transactions, accounts }) =>
+  store.update(s => ({ transactions: [...transactions, ...s.transactions], accounts }))
+
+export function undoImport({ transactions }, previousAccounts) {
+  const gone = new Set(transactions.map(t => t.id))
+  return store.update(s => ({ transactions: s.transactions.filter(t => !gone.has(t.id)), accounts: previousAccounts }))
 }
 
 // `form.date` is the next date. The schedule restarts from it only if the date

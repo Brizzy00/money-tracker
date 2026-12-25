@@ -14,8 +14,10 @@
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource/danfo": "^5.3.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.5",
-    "react-dom": "^19.2.5"
+    "react-dom": "^19.2.5",
+    "read-excel-file": "^9.3.32"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -28,8 +30,10 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.5.0",
+    "pdfkit": "^0.21.0",
     "tailwindcss": "^4.2.4",
     "vite": "^8.0.10",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "write-excel-file": "^4.1.23"
   }
 }

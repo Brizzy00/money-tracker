@@ -116,32 +116,64 @@ const normalise = s => (s ?? '').toLowerCase().replace(/[^a-z]+/g, ' ').trim()
 
 const KEYWORDS = [
   ['income',  'Salary',        /\b(salary|payroll)\b/],
-  ['expense', 'Transport',     /\b(uber|bolt|fuel|petrol|lagride)\b/],
-  ['expense', 'Bills',         /\b(airtime|electricity|electric|dstv|gotv|ikedc|ekedc|internet|sms|stamp duty|charge|charges|fee|vat)\b/],
-  ['expense', 'Entertainment', /\b(netflix|spotify|showmax|cinema)\b/],
-  ['expense', 'Food & Drink',  /\b(restaurant|chowdeck|glovo|eatery|cafe|supermarket)\b/],
+  ['income',  'Investment',    /\b(interest|dividend)\b/],
+  ['expense', 'Bills',         /\b(airtime|mobile data|electricity|electric|dstv|gotv|ikedc|ekedc|aedc|internet|sms|stamp duty|charge|charges|fee|vat)\b/],
+  ['expense', 'Transport',     /\b(uber|bolt|fuel|petrol|petroleum|filling station|conoil|lagride|indrive)\b/],
+  ['expense', 'Entertainment', /\b(netflix|spotify|showmax|cinema|cinemas|betting)\b/],
+  ['expense', 'Food & Drink',  /\b(restaurant|chowdeck|glovo|eatery|cafe|supermarket|pizza|chicken|kitchen|foods?|bakery|grills?|suya)\b/],
+  ['expense', 'Shopping',      /\b(jumia|konga|mart|stores?|boutique|shoprite)\b/],
   ['expense', 'Housing',       /\b(rent)\b/],
   ['expense', 'Health',        /\b(pharmacy|hospital|clinic)\b/],
 ]
 
-// Reuses the category last given to the same description, then tries keywords.
+// Who the money went to or came from, without the words banks add around it.
+export function payeeOf(description) {
+  const name = normalise(description.split(/[|,]/)[0])
+    .replace(/^(transfer|trf|nip|pos|web|card|payment|purchase|opay)\b/, '')
+    .replace(/^( (transfer|trf|nip|pos|web|card|payment|purchase|to|from|at))+\b/, '')
+    .trim()
+  return name || normalise(description)
+}
+
+// Reuses the category last given to the same description or payee, then to a
+// similar payee ("Shoprite Lekki" and "Shoprite Ikeja"), then tries keywords.
 export function makeCategoriser(transactions) {
   const past = new Map()
+  const similar = new Map() // first word(s) -> category, or null if they disagree
+  // One shared word is enough for a shop, but not for a person's first name.
+  const stems = description => {
+    const [first, second] = payeeOf(description).split(' ')
+    return [
+      second && `${first} ${second}`,
+      first?.length > 3 && !/^\s*transfer\b/i.test(description) && first,
+    ].filter(Boolean)
+  }
   for (const t of [...transactions].sort((a, b) => a.date.localeCompare(b.date))) {
-    const key = normalise(t.description)
-    if (key && t.type !== 'transfer') past.set(`${t.type}:${key}`, t.category)
+    if (t.type === 'transfer' || !normalise(t.description)) continue
+    past.set(`${t.type}:${normalise(t.description)}`, t.category)
+    past.set(`${t.type}:payee:${payeeOf(t.description)}`, t.category)
+    for (const stem of stems(t.description)) {
+      const key = `${t.type}:${stem}`
+      similar.set(key, similar.has(key) && similar.get(key) !== t.category ? null : t.category)
+    }
   }
   return (type, description) => {
-    const key = normalise(description)
-    return past.get(`${type}:${key}`)
-      ?? KEYWORDS.find(([t, , pattern]) => t === type && pattern.test(key))?.[1]
+    const text = normalise(description)
+    return past.get(`${type}:${text}`)
+      ?? past.get(`${type}:payee:${payeeOf(description)}`)
+      ?? stems(description).map(stem => similar.get(`${type}:${stem}`)).find(Boolean)
+      ?? KEYWORDS.find(([t, , pattern]) => t === type && pattern.test(text))?.[1]
       ?? 'Other'
   }
 }
 
+// OPay's automatic moves in and out of OWealth, which aren't real transactions.
+const SWEEP = /^(auto-save to owealth|owealth withdrawal|withdrawal and payment|withdrawal payout returned)/i
+
 export function readStatement(rows, { headerRow, columns, order }) {
   const entries = []
   let skipped = 0
+  let sweeps = 0
   for (const row of rows.slice(headerRow + 1)) {
     const date = parseDate(row[columns.date], order)
     let signed
@@ -152,32 +184,40 @@ export function readStatement(rows, { headerRow, columns, order }) {
       signed = Math.round((credit - debit) * 100) / 100
     }
     if (!date || !signed) { skipped++; continue }
-    entries.push({
-      date,
-      type: signed > 0 ? 'income' : 'expense',
-      amount: Math.abs(signed),
-      description: (row[columns.description] ?? '').replace(/\s+/g, ' '),
-    })
+    const description = (row[columns.description] ?? '').replace(/\s+/g, ' ')
+    if (SWEEP.test(description)) { sweeps++; continue }
+    entries.push({ date, flow: signed > 0 ? 'in' : 'out', amount: Math.abs(signed), description, own: false })
   }
-  return { entries, skipped }
+  return { entries, skipped, sweeps }
 }
 
-// Marks entries that match something already recorded in the account. Each
-// recorded transaction matches once, so two identical purchases are both kept.
+// Marks entries already recorded in the account: by the bank's reference where
+// there is one, otherwise by date and amount. Each recorded transaction matches
+// once, so two identical purchases are both kept.
 export function markDuplicates(entries, transactions, accountId) {
-  const key = t => `${t.date}|${t.type}|${Math.round(t.amount * 100)}`
+  const refKey = (ref, amount) => `${ref}|${/^owealth-interest/.test(ref) ? '' : Math.round(amount * 100)}`
+  const refs = new Set()
   const counts = new Map()
-  const count = k => counts.set(k, (counts.get(k) ?? 0) + 1)
+  const key = (date, flow, amount) => `${date}|${flow}|${Math.round(amount * 100)}`
+  const count = (t, flow) => {
+    const k = key(t.date, flow, t.amount)
+    counts.set(k, (counts.get(k) ?? 0) + 1)
+  }
   for (const t of transactions) {
-    if (t.type !== 'transfer') { if (accountOf(t) === accountId) count(key(t)) }
+    const from = accountOf(t) === accountId
+    const to = t.toAccountId === accountId
+    if (!from && !to) continue
+    if (t.ref) refs.add(refKey(t.ref, t.amount))
     else {
-      if (accountOf(t) === accountId) count(key({ ...t, type: 'expense' }))
-      if (t.toAccountId === accountId) count(key({ ...t, type: 'income' }))
+      if (from) count(t, t.type === 'income' ? 'in' : 'out')
+      if (to) count(t, 'in')
     }
   }
   return entries.map(entry => {
-    const left = counts.get(key(entry)) ?? 0
-    if (left > 0) counts.set(key(entry), left - 1)
+    if (entry.ref && refs.has(refKey(entry.ref, entry.amount))) return { ...entry, duplicate: true }
+    const k = key(entry.date, entry.flow, entry.amount)
+    const left = counts.get(k) ?? 0
+    if (left > 0) counts.set(k, left - 1)
     return { ...entry, duplicate: left > 0 }
   })
 }

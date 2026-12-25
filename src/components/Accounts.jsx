@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Section, Field, Labelled, Modal } from './ui'
-import { accountBalance, accountOf, sum } from '../lib/money'
+import { accountBalance, accountOf, sum, totalBalance } from '../lib/money'
 import { fmt } from '../utils/format'
 
 export default function Accounts({ accounts, transactions, rules, today, onSave, onDelete }) {
@@ -20,16 +20,16 @@ export default function Accounts({ accounts, transactions, rules, today, onSave,
             <div style={{ flex: '1 1 220px', minWidth: 0 }}>
               <p className="row-name">{a.name}</p>
               <p className="quiet">
-                {a.everyday ? 'Counts towards safe to spend' : 'Not counted in safe to spend'}
+                {a.untracked ? 'Balance not tracked, so it’s not in your total' : a.everyday ? 'Counts towards safe to spend' : 'Not counted in safe to spend'}
               </p>
             </div>
-            <span className={balances[i] < 0 ? 'amount is-bad' : 'amount'} style={{ fontSize: '1.15rem' }}>{fmt(balances[i])}</span>
+            {!a.untracked && <span className={balances[i] < 0 ? 'amount is-bad' : 'amount'} style={{ fontSize: '1.15rem' }}>{fmt(balances[i])}</span>}
             <Button aria-label={`Edit ${a.name}`} onClick={() => setEditing(a)}>Edit</Button>
           </li>
         ))}
       </ul>
       <p style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '0.9rem', borderTop: '2px solid var(--text)', fontSize: '1.15rem', fontWeight: 700 }}>
-        <span>Total</span><span>{fmt(sum(balances, n => n))}</span>
+        <span>Total</span><span>{fmt(totalBalance(accounts, transactions, today))}</span>
       </p>
 
       {editing && (
@@ -50,12 +50,13 @@ function AccountForm({ account, balance, canDelete, onSave, onDelete, onCancel }
   const [name, setName] = useState(account.name)
   const [opening, setOpening] = useState(String(account.opening))
   const [everyday, setEveryday] = useState(account.everyday)
+  const [untracked, setUntracked] = useState(Boolean(account.untracked))
   const value = Math.round(Number(opening) * 100) / 100
   const valid = name.trim() !== '' && opening !== '' && Number.isFinite(value)
 
   function handleSubmit(e) {
     e.preventDefault()
-    if (valid) onSave({ id: account.id ?? crypto.randomUUID(), name: name.trim(), opening: value, everyday })
+    if (valid) onSave({ ...account, id: account.id ?? crypto.randomUUID(), name: name.trim(), opening: value, everyday, untracked })
   }
 
   return (
@@ -74,6 +75,12 @@ function AccountForm({ account, balance, canDelete, onSave, onDelete, onCancel }
           <input type="checkbox" checked={everyday} onChange={e => setEveryday(e.target.checked)} />
           Count towards safe to spend
         </label>
+        {account.untracked && (
+          <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <input type="checkbox" checked={!untracked} onChange={e => setUntracked(!e.target.checked)} />
+            Include its balance in my total
+          </label>
+        )}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           {canDelete && <Button onClick={onDelete} style={{ marginRight: 'auto', color: 'var(--bad)' }}>Delete</Button>}
           <Button onClick={onCancel}>Cancel</Button>

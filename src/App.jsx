@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { store, useStore, useToday } from './hooks/useStore'
+import { useFileDrop } from './hooks/useFileDrop'
 import * as actions from './lib/actions'
 import { buildBackup, parseBackup } from './lib/backup'
 import { download } from './lib/csv'
@@ -33,6 +34,9 @@ export default function App() {
   const closeModal = useCallback(() => setModal(null), [])
   const closeToast = useCallback(() => setToast(null), [])
 
+  const dropStatement = useCallback(file => setModal({ kind: 'statement', file }), [])
+  const dragging = useFileDrop(modal === null ? dropStatement : null)
+
   const currentMonth = periodContaining(today, transactions, fiscalStartDay)
   const lastDate = transactions.reduce((max, t) => t.date > max ? t.date : max, today)
   const lastMonth = periodContaining(lastDate, transactions, fiscalStartDay)
@@ -62,12 +66,14 @@ export default function App() {
     }
   }
 
-  function importStatement(txs) {
-    if (!actions.addTransactions(txs)) return
+  function importStatement(batch) {
+    const previous = accounts
+    if (!actions.importStatement(batch)) return
     closeModal()
+    const count = batch.transactions.length
     setToast({
-      message: `Imported ${txs.length} transaction${txs.length === 1 ? '' : 's'}`,
-      undo: () => actions.deleteTransactions(txs.map(t => t.id)),
+      message: `Imported ${count.toLocaleString()} transaction${count === 1 ? '' : 's'}`,
+      undo: () => actions.undoImport(batch, previous),
     })
   }
 
@@ -172,7 +178,7 @@ export default function App() {
         <TransactionForm rule initial={{ ...modal.rule, date: modal.next }} today={today} categories={categories} accounts={accounts} onSave={saveRule} onCancel={closeModal} />
       )}
       {modal?.kind === 'statement' && (
-        <StatementImport transactions={transactions} accounts={accounts} categories={categories} onImport={importStatement} onCancel={closeModal} />
+        <StatementImport file={modal.file} transactions={transactions} accounts={accounts} categories={categories} onImport={importStatement} onCancel={closeModal} />
       )}
       {modal?.kind === 'settings' && (
         <SettingsModal
@@ -180,6 +186,7 @@ export default function App() {
           onSave={changes => { if (actions.saveSettings(changes)) { setPickedMonth(null); closeModal() } }}
         />
       )}
+      {dragging && <div className="drop-hint" aria-hidden="true"><p>Drop your bank statement to import it</p></div>}
       {toast && <Toast toast={toast} onClose={closeToast} />}
     </div>
   )

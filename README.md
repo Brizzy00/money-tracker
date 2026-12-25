@@ -10,7 +10,7 @@ A personal finance tracker that runs entirely in your browser. No account and no
 - **Pay periods**: months run from payday to payday, starting on the day your salary actually lands
 - **Recurring transactions**: daily, weekly or monthly, with edit, pause and stop
 - **Accounts**: opening balances, transfers, and savings kept out of safe to spend
-- **Bank statement import**: reads CSV exports, suggests categories and skips what's already recorded
+- **Bank statement import**: drop in an OPay PDF (password-protected ones too), or a CSV or Excel file from any bank. It suggests categories, skips what's already recorded, and leaves out OPay's automatic OWealth moves and transfers between your own accounts, so nothing is counted twice
 - **Budgets**: monthly limits per category, with alerts from 75%
 - **Search and filters** for one period or all time, with CSV export
 - **Backup and restore** as a JSON file
@@ -38,6 +38,7 @@ Built with React, Vite and Tailwind CSS.
 - `src/utils`: dates, pay periods and formatting
 - `src/components`: screens
 - `e2e`: browser tests
+- `test`: a made-up bank statement used by the tests
 
 Every push to `main` is checked and published to GitHub Pages.
 

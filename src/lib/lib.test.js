@@ -235,15 +235,16 @@ describe('bank statements', () => {
     expect(layout).toEqual({ headerRow: 1, columns: { date: 0, description: 2, amount: -1, debit: 3, credit: 4 } })
     expect(readStatement(rows, { ...layout, order: 'dmy' })).toEqual({
       skipped: 1,
+      sweeps: 0,
       entries: [
-        { date: '2026-03-01', type: 'expense', amount: 12500.5, description: 'POS, SHOPRITE "LEKKI"' },
-        { date: '2026-03-13', type: 'income', amount: 250000, description: 'SALARY MARCH' },
+        { date: '2026-03-01', flow: 'out', amount: 12500.5, description: 'POS, SHOPRITE "LEKKI"', own: false },
+        { date: '2026-03-13', flow: 'in', amount: 250000, description: 'SALARY MARCH', own: false },
       ],
     })
   })
   it('reads a signed amount column with semicolons', () => {
     const rows = parseCSV('Date;Description;Amount\n2026-03-01;Lunch;-20\n2026-03-02;Gift;50')
-    expect(readStatement(rows, { ...detectColumns(rows), order: 'dmy' }).entries.map(e => [e.type, e.amount])).toEqual([['expense', 20], ['income', 50]])
+    expect(readStatement(rows, { ...detectColumns(rows), order: 'dmy' }).entries.map(e => [e.flow, e.amount])).toEqual([['out', 20], ['in', 50]])
   })
   it.each([['₦1,200.00', 1200], ['(45.10)', -45.1], ['-3', -3], ['300 DR', -300], ['NGN 5 CR', 5], ['1.234,56', 1234.56], ['', null], ['n/a', null], ['--', null]])(
     'parses amount %s', (text, value) => expect(parseAmount(text)).toBe(value))
@@ -254,7 +255,7 @@ describe('bank statements', () => {
     expect(detectDateOrder(['03/04/2026'])).toBe('dmy')
   })
   it('flags only as many duplicates as are recorded, per account', () => {
-    const entries = [expense('2026-03-01', 5), expense('2026-03-01', 5)]
+    const entries = [1, 2].map(() => ({ date: '2026-03-01', flow: 'out', amount: 5 }))
     expect(markDuplicates(entries, [expense('2026-03-01', 5)], 'main').map(e => e.duplicate)).toEqual([true, false])
     expect(markDuplicates(entries, [expense('2026-03-01', 5)], 'other').map(e => e.duplicate)).toEqual([false, false])
   })

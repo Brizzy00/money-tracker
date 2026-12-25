@@ -39,6 +39,11 @@ export function accountBalance(account, transactions, today) {
   return sum([account.opening, ...transactions.filter(t => t.date <= today).map(t => effectOn(t, ids))], n => n)
 }
 
+// Accounts whose balance isn't known are left out of the total.
+export function totalBalance(accounts, transactions, today) {
+  return sum(accounts.filter(a => !a.untracked), a => accountBalance(a, transactions, today))
+}
+
 // Money in everyday accounts, less whatever is due to leave them before the
 // next payday. Expected income isn't counted until it arrives.
 export function safeToSpend({ accounts, transactions, rules, today, periodEnd }) {

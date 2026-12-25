@@ -199,12 +199,12 @@ test('imports a bank statement, skipping what is already recorded', async ({ pag
   await open(page, { transactions: BASE })
   await tab(page, 'Transactions')
   await page.getByRole('button', { name: 'Import statement' }).click()
-  await page.getByLabel('CSV file').setInputFiles({
+  await page.getByLabel('Statement file').setInputFiles({
     name: 's.csv', mimeType: 'text/csv',
     buffer: Buffer.from('Trans Date,Narration,Debit,Credit\n01/12/2026,FILLING STATION,"12,345.00",\n14/12/2026,UBER TRIP,"2,500.00",\n15/12/2026,REFUND,,900.00\n'),
   })
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('3 found. 1 already recorded')
+  await expect(dialog).toContainText('3 transactions found, 1 already recorded')
   await expect(dialog.getByLabel('Category for UBER TRIP')).toHaveValue('Transport')
   await dialog.getByLabel('Category for REFUND').selectOption('Gift')
   await dialog.getByRole('button', { name: 'Import 2 transactions' }).click()

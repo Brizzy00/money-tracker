@@ -19,7 +19,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['e2e/**/*.js', '*.config.js'],
+    files: ['e2e/**/*.js', 'test/**/*.js', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
 ])

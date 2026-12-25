@@ -193,7 +193,21 @@ h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
 .toast button:focus-visible { outline-color: #FFC20E; }
 .notice { border-left: 6px solid var(--bad); background: var(--surface-2); padding: 0.9rem 1.1rem; margin-bottom: 1.75rem; display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; justify-content: space-between; font-size: 0.93rem; }
 
+.drop-zone { display: block; border: 2px dashed var(--line-strong); border-radius: 4px; padding: 1.6rem 1.25rem; cursor: pointer; }
+.drop-zone:hover, .drop-zone.is-over { background: var(--surface-2); border-color: var(--text); }
+.drop-zone:focus-within { outline: 3px solid var(--text); outline-offset: 2px; }
+.drop-hint { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 2rem; background: #FFC20E; color: #000; font-size: clamp(1.6rem, 6vw, 3rem); font-weight: 750; font-stretch: 88%; line-height: 1.1; text-align: center; pointer-events: none; }
+.payees { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.payees td, .payees th { padding: 0.55rem 0.5rem; border-top: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.payees thead th { border-top: 0; font-weight: 500; color: var(--text-2); }
+.payees .amount { text-align: right; }
+
 @media (max-width: 620px) {
+  .payees, .payees tbody { display: block; }
+  .payees thead { display: none; }
+  .payees tr { display: grid; grid-template-columns: 2rem 1fr auto; align-items: center; border-top: 1px solid var(--line); padding-block: 0.5rem; }
+  .payees td { border: 0; padding: 0.15rem 0.25rem; }
+  .payees td:nth-child(3) { grid-area: 2 / 2 / 3 / 4; }
   .wrap { padding-inline: 1.1rem; }
   .wordmark { width: min-content; white-space: normal; font-size: 1.6rem; }
   .stack { gap: 2.5rem; }

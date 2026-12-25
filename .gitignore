@@ -30,3 +30,9 @@ playwright-report
 # Personal data exports
 money-tracker-backup-*.json
 transactions-*.csv
+
+# Bank statements
+*.pdf
+*.xls
+*.xlsx
+*.csv
