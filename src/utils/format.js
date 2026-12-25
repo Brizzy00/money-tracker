@@ -1,20 +1,29 @@
+export { parseLocalDate } from './dates'
+import { parseLocalDate } from './dates'
+
+// Exact amount. Kobo are shown only when there are any.
 export function fmt(n) {
-  return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n)
+  const digits = Number.isInteger(n) ? 0 : 2
+  return new Intl.NumberFormat('en-NG', {
+    style: 'currency', currency: 'NGN',
+    minimumFractionDigits: digits, maximumFractionDigits: digits,
+  }).format(n).replace('-', '−')
 }
 
+// Rounded amount, for tight spaces such as the chart.
 export function fmtShort(n) {
   const sign = n < 0 ? '−' : ''
   const abs = Math.abs(n)
-  if (abs >= 1_000_000) { const v = (abs / 1_000_000).toFixed(1); return `${sign}₦${v.endsWith('.0') ? v.slice(0, -2) : v}M` }
-  if (abs >= 1_000)     { const v = (abs / 1_000).toFixed(1);     return `${sign}₦${v.endsWith('.0') ? v.slice(0, -2) : v}K` }
-  return `${sign}₦${abs}`
+  const trim = v => v.toFixed(1).replace(/\.0$/, '')
+  if (abs >= 999_950) return `${sign}₦${trim(abs / 1_000_000)}M`
+  if (abs >= 1_000)   return `${sign}₦${trim(abs / 1_000)}K`
+  return `${sign}₦${trim(abs)}`
 }
 
-// Parse 'YYYY-MM-DD' in local time — new Date(str) treats it as UTC,
-// which shifts the weekday label in negative-offset timezones.
-export function parseLocalDate(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  return new Date(y, m - 1, d)
+export function fmtDay(dateStr, withYear = false) {
+  return parseLocalDate(dateStr).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' } : {}),
+  })
 }
 
 export function byDateDesc(a, b) {

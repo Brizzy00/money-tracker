@@ -1,6 +1,10 @@
 import { useState } from 'react'
-import { salaryAnchoredRange } from '../utils/fiscal'
-import { fmtShort } from '../utils/format'
+import { Button, Field } from './ui'
+import { periodRange } from '../utils/fiscal'
+import { fmt } from '../utils/format'
+import { spendByCategory } from '../lib/money'
+import { allCategories } from '../lib/categories'
+import { addCategory, clearBudget, removeCategory, setBudget } from '../lib/actions'
 
 function barColor(pct) {
   if (pct >= 100) return 'var(--red)'
@@ -8,44 +12,14 @@ function barColor(pct) {
   return 'var(--green)'
 }
 
-const fieldStyle = {
-  background: 'var(--surface-2)',
-  border: '1px solid var(--border)',
-  borderRadius: 10,
-  color: 'var(--text)',
-  padding: '0.5rem 0.75rem',
-  fontSize: '0.85rem',
-  fontFamily: 'inherit',
-  outline: 'none',
-  transition: 'border-color 0.15s, box-shadow 0.15s',
-}
-
-function Field({ as: Tag = 'input', style: extra, ...props }) {
-  const [focused, setFocused] = useState(false)
-  return (
-    <Tag
-      style={{
-        ...fieldStyle, ...extra,
-        ...(focused ? { borderColor: 'var(--violet)', boxShadow: '0 0 0 3px var(--violet-dim)' } : {}),
-      }}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      {...props}
-    />
-  )
-}
-
-export default function Budgets({ budgets, setBudget, clearBudget, transactions, allCategories, addCategory, removeCategory, custom, selectedMonth, fiscalStartDay }) {
-  const [drafts, setDrafts]       = useState({})
+export default function Budgets({ budgets, transactions, categories: custom, selectedMonth, fiscalStartDay }) {
+  const [drafts, setDrafts]         = useState({})
   const [newCatType, setNewCatType] = useState('expense')
   const [newCatName, setNewCatName] = useState('')
-  const [catError, setCatError]   = useState('')
+  const [catError, setCatError]     = useState('')
 
-  const { year, month } = selectedMonth
-  const { start, end } = salaryAnchoredRange(year, month, transactions, fiscalStartDay)
-  const thisMonthSpend = transactions
-    .filter(tx => tx.type === 'expense' && tx.date >= start && tx.date <= end)
-    .reduce((acc, tx) => ({ ...acc, [tx.category]: (acc[tx.category] ?? 0) + tx.amount }), {})
+  const { start, end } = periodRange(selectedMonth, transactions, fiscalStartDay)
+  const thisMonthSpend = spendByCategory(transactions.filter(tx => tx.date >= start && tx.date <= end))
 
   function handleSave(cat) {
     const val = parseFloat(drafts[cat])
@@ -62,13 +36,15 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
 
   function handleAddCategory() {
     setCatError('')
-    const ok = addCategory(newCatType, newCatName)
-    if (ok) setNewCatName('')
-    else setCatError('Category already exists or name is empty.')
+    const name = newCatName.trim()
+    const exists = allCategories(custom, newCatType).some(c => c.toLowerCase() === name.toLowerCase())
+    if (!name || exists) setCatError(name ? 'That category already exists.' : 'Enter a category name.')
+    else if (addCategory(newCatType, name)) setNewCatName('')
   }
 
   const draft = (cat) => drafts[cat] ?? (budgets[cat] != null ? String(budgets[cat]) : '')
-  const expenseCategories = allCategories('expense')
+  // A budget stays editable even if its custom category was removed.
+  const expenseCategories = [...new Set([...allCategories(custom, 'expense'), ...Object.keys(budgets)])]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -122,16 +98,17 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ fontSize: '0.85rem', color: 'var(--text-3)' }}>₦</span>
                     <Field
-                      type="number" min="1" step="1000"
+                      type="number" min="0" step="any"
                       placeholder="No limit"
+                      aria-label={`Budget for ${cat}`}
                       value={draft(cat)}
                       onChange={e => setDrafts(prev => ({ ...prev, [cat]: e.target.value }))}
                       onKeyDown={e => e.key === 'Enter' && handleSave(cat)}
                       style={{ width: 110 }}
                     />
-                    <SaveBtn onClick={() => handleSave(cat)}>Save</SaveBtn>
+                    <Button variant="soft" onClick={() => handleSave(cat)}>Save</Button>
                     {budget != null && (
-                      <GhostBtn onClick={() => handleClear(cat)}>Clear</GhostBtn>
+                      <Button onClick={() => handleClear(cat)}>Clear</Button>
                     )}
                   </div>
                 </div>
@@ -140,8 +117,8 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
                 {budget != null ? (
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <span style={{ fontSize: '0.75rem', color, fontWeight: 500 }}>{fmtShort(spent)} spent</span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-3)' }}>{fmtShort(budget)} limit</span>
+                      <span style={{ fontSize: '0.75rem', color, fontWeight: 500 }}>{fmt(spent)} spent</span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-3)' }}>{fmt(budget)} limit</span>
                     </div>
                     <div style={{ height: 5, background: 'var(--surface-3)', borderRadius: 99 }}>
                       <div style={{
@@ -154,7 +131,7 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
                   </div>
                 ) : (
                   <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: 2 }}>
-                    {spent > 0 ? `${fmtShort(spent)} spent this month · no limit set` : 'No limit set'}
+                    {spent > 0 ? `${fmt(spent)} spent this month · no limit set` : 'No limit set'}
                   </p>
                 )}
               </div>
@@ -179,6 +156,7 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
           <Field
             as="select"
+            aria-label="Category type"
             value={newCatType}
             onChange={e => setNewCatType(e.target.value)}
             style={{ flex: '0 0 auto' }}
@@ -189,12 +167,13 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
           <Field
             type="text"
             placeholder="Category name"
+            aria-label="Category name"
             value={newCatName}
             onChange={e => { setNewCatName(e.target.value); setCatError('') }}
             onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
             style={{ flex: '1 1 150px' }}
           />
-          <SaveBtn onClick={handleAddCategory}>Add</SaveBtn>
+          <Button variant="soft" onClick={handleAddCategory}>Add</Button>
         </div>
 
         {catError && (
@@ -238,6 +217,7 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
                       onMouseOver={e => e.currentTarget.style.color = 'var(--rose)'}
                       onMouseOut={e => e.currentTarget.style.color = 'var(--text-3)'}
                       title="Remove"
+                      aria-label={`Remove ${cat}`}
                     >
                       ×
                     </button>
@@ -253,51 +233,5 @@ export default function Budgets({ budgets, setBudget, clearBudget, transactions,
         )}
       </div>
     </div>
-  )
-}
-
-function SaveBtn({ onClick, children }) {
-  const [h, setH] = useState(false)
-  return (
-    <button
-      type="button" onClick={onClick}
-      style={{
-        background: h ? 'var(--violet)' : 'var(--violet-dim)',
-        border: '1px solid var(--violet-border)',
-        borderRadius: 10,
-        color: h ? '#fff' : 'var(--violet)',
-        padding: '0.5rem 0.85rem',
-        fontSize: '0.82rem', fontWeight: 600,
-        cursor: 'pointer', transition: 'all 0.15s',
-        fontFamily: 'inherit', whiteSpace: 'nowrap',
-      }}
-      onMouseEnter={() => setH(true)}
-      onMouseLeave={() => setH(false)}
-    >
-      {children}
-    </button>
-  )
-}
-
-function GhostBtn({ onClick, children }) {
-  const [h, setH] = useState(false)
-  return (
-    <button
-      type="button" onClick={onClick}
-      style={{
-        background: 'transparent',
-        border: '1px solid var(--border)',
-        borderRadius: 10,
-        color: h ? 'var(--text)' : 'var(--text-2)',
-        padding: '0.5rem 0.85rem',
-        fontSize: '0.82rem', fontWeight: 500,
-        cursor: 'pointer', transition: 'all 0.15s',
-        fontFamily: 'inherit', whiteSpace: 'nowrap',
-      }}
-      onMouseEnter={() => setH(true)}
-      onMouseLeave={() => setH(false)}
-    >
-      {children}
-    </button>
   )
 }

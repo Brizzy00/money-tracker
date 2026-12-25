@@ -1,131 +1,55 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { Button, Field, Labelled, Modal } from './ui'
 
-export default function SettingsModal({ settings, onSave, onCancel }) {
-  const [fiscalStartDay, setFiscalStartDay] = useState(settings.fiscalStartDay)
+export default function SettingsModal({ settings, onSave, onExport, onImport, onCancel }) {
+  const [day, setDay] = useState(String(settings.fiscalStartDay))
+  const [error, setError] = useState('')
 
-  useEffect(() => {
-    const onKey = e => { if (e.key === 'Escape') onCancel() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
+  function handleSubmit(e) {
+    e.preventDefault()
+    onSave({ fiscalStartDay: Math.max(1, Math.min(28, Math.round(Number(day)) || 25)) })
+  }
 
-  function handleSave() {
-    const day = Math.max(1, Math.min(28, Number(fiscalStartDay) || 25))
-    onSave({ fiscalStartDay: day })
+  async function handleFile(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    setError('')
+    try {
+      onImport(await file.text())
+    } catch (err) {
+      setError(`Nothing was changed. ${err.message}.`)
+    }
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, zIndex: 50,
-        background: 'rgba(0,0,0,0.55)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '1rem',
-      }}
-      onClick={onCancel}
-    >
-      <div
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 18,
-          padding: '1.5rem',
-          width: '100%', maxWidth: 380,
-          display: 'flex', flexDirection: 'column', gap: '1.25rem',
-        }}
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text)', margin: 0 }}>
-            Settings
-          </h2>
-          <button
-            onClick={onCancel}
-            style={{
-              width: 28, height: 28, borderRadius: 8,
-              border: '1px solid var(--border)',
-              background: 'transparent',
-              color: 'var(--text-3)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
-            <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-              <path d="M1 1l9 9M10 1L1 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg>
-          </button>
-        </div>
+    <Modal title="Settings" onClose={onCancel} width={400}>
+      <form onSubmit={handleSubmit}>
+        <Labelled
+          label="Usual payday (day of month)"
+          hint="Used until your Salary for the period is recorded. After that, the period starts on the day it landed."
+        >
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Field type="number" min={1} max={28} required value={day} onChange={e => setDay(e.target.value)} style={{ width: 90 }} />
+            <Button type="submit" variant="primary">Save</Button>
+          </div>
+        </Labelled>
+      </form>
 
-        {/* Field */}
-        <div>
-          <label style={{
-            display: 'block',
-            fontSize: '0.82rem', fontWeight: 500,
-            color: 'var(--text-2)',
-            marginBottom: '0.5rem',
-          }}>
-            Pay date (day of month)
+      <div style={{ borderTop: '1px solid var(--border)', marginTop: '1.4rem', paddingTop: '1.2rem' }}>
+        <h3 style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: 4 }}>Backup</h3>
+        <p style={{ fontSize: '0.78rem', color: 'var(--text-3)', marginBottom: 12 }}>
+          Your data exists only in this browser. Clearing browser data deletes it, so download a backup regularly.
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <Button onClick={onExport}>Download backup</Button>
+          <label className="btn file-btn">
+            Restore backup
+            <input type="file" accept=".json,application/json" className="visually-hidden" onChange={handleFile} />
           </label>
-          <input
-            type="number"
-            min={1} max={28}
-            value={fiscalStartDay}
-            onChange={e => setFiscalStartDay(e.target.value)}
-            style={{
-              background: 'var(--surface-2)',
-              border: '1px solid var(--border)',
-              borderRadius: 10,
-              color: 'var(--text)',
-              padding: '0.55rem 0.85rem',
-              fontSize: '0.9rem',
-              fontFamily: 'inherit',
-              outline: 'none',
-              width: 80,
-            }}
-          />
-          <p style={{
-            fontSize: '0.75rem', color: 'var(--text-3)',
-            marginTop: '0.5rem', lineHeight: 1.6,
-          }}>
-            The app uses your actual Salary transactions to set period boundaries.
-            This day is only used as a fallback when no salary is found for a period
-            (e.g. the current month before pay arrives).
-          </p>
         </div>
-
-        {/* Actions */}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button
-            onClick={onCancel}
-            style={{
-              background: 'var(--surface-2)',
-              border: '1px solid var(--border)',
-              borderRadius: 10,
-              color: 'var(--text-2)',
-              padding: '0.5rem 1.1rem',
-              fontSize: '0.85rem', fontWeight: 500,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            style={{
-              background: 'var(--violet)',
-              border: 'none',
-              borderRadius: 10,
-              color: '#fff',
-              padding: '0.5rem 1.1rem',
-              fontSize: '0.85rem', fontWeight: 600,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
-            Save
-          </button>
-        </div>
+        {error && <p role="alert" style={{ color: 'var(--rose)', fontSize: '0.8rem', marginTop: 10 }}>{error}</p>}
       </div>
-    </div>
+    </Modal>
   )
 }

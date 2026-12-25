@@ -9,8 +9,8 @@
   --border:        rgba(255,255,255,0.07);
   --border-2:      rgba(255,255,255,0.12);
   --text:          #F1F1F3;
-  --text-2:        #8A8A96;
-  --text-3:        #42424C;
+  --text-2:        #B4B4BE;
+  --text-3:        #8C8C98;
   --gold:          #E8B84B;
   --gold-dim:      rgba(232,184,75,0.1);
   --gold-border:   rgba(232,184,75,0.22);
@@ -18,6 +18,7 @@
   --rose-dim:      rgba(240,112,112,0.1);
   --rose-border:   rgba(240,112,112,0.22);
   --violet:        #7C83F5;
+  --violet-strong: #5A61D6;
   --violet-dim:    rgba(124,131,245,0.1);
   --violet-border: rgba(124,131,245,0.22);
   --green:         #34D399;
@@ -53,51 +54,34 @@ input, select, textarea { color-scheme: dark; }
 ::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-2); }
 
-/* Base card */
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-}
+/* The browser's default focus ring is hard to see on dark surfaces */
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
 
-/* Base input / select */
-.field {
-  width: 100%;
+.btn { transition: filter 0.15s, border-color 0.15s; }
+.btn:hover:not(:disabled) { filter: brightness(1.2); border-color: var(--border-2); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed !important; }
+
+.file-btn {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 10px;
-  color: var(--text);
-  padding: 0.6rem 0.85rem;
-  font-size: 0.9rem;
-  font-family: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
-  outline: none;
-}
-.field:focus {
-  border-color: var(--violet);
-  box-shadow: 0 0 0 3px var(--violet-dim);
-}
-.field::placeholder { color: var(--text-3); }
-select.field option { background: #17171C; }
-
-/* Label */
-.label {
-  display: block;
-  font-size: 0.78rem;
-  font-weight: 500;
   color: var(--text-2);
-  margin-bottom: 0.35rem;
-  letter-spacing: 0.01em;
-}
-
-/* Pill badge */
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.18rem 0.6rem;
-  border-radius: 99px;
-  font-size: 0.72rem;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.83rem;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.file-btn:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.app-name { font-weight: 600; font-size: 0.95rem; letter-spacing: -0.01em; white-space: nowrap; }
+
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1.25rem; }
+
+.tx-row { display: flex; align-items: center; gap: 12px; padding: 0.8rem 1rem; }
+.tx-row:hover { background: var(--surface-2); }
+
+@media (max-width: 520px) {
+  .app-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tx-row { gap: 8px; padding: 0.75rem; }
 }

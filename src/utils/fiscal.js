@@ -1,78 +1,59 @@
-function prevDay(dateStr) {
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d - 1)
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+import { addDays, addMonths, daysBetween } from './dates'
+
+// A period runs from one payday to the day before the next.
+//
+// A payday from the 15th onwards mostly funds the following month, so a period
+// starting May 25 is labelled "June". A payday before the 15th funds its own
+// month, so a period starting June 5 is also labelled "June".
+
+const pad = n => String(n).padStart(2, '0')
+
+function nominalStart(year, month, startDay) {
+  const day = Math.max(1, startDay)
+  const inMonth = `${year}-${pad(month + 1)}-${pad(day)}`
+  return day >= 15 ? addMonths(inMonth, -1) : inMonth
 }
 
-// Fixed-day fallback: period labelled "June" runs from startDay of May through (startDay-1) of June.
-export function fiscalRange(year, month, startDay) {
-  if (startDay <= 1) {
-    const lastDay = new Date(year, month + 1, 0).getDate()
-    return {
-      start: `${year}-${String(month + 1).padStart(2, '0')}-01`,
-      end:   `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+export function shiftMonth({ year, month }, n) {
+  const d = new Date(year, month + n, 1)
+  return { year: d.getFullYear(), month: d.getMonth() }
+}
+
+// The period starts when salary actually landed, or on the usual payday if none
+// is recorded. The search windows of neighbouring periods never overlap, so one
+// salary can't start two periods.
+export function periodStart({ year, month }, transactions, startDay) {
+  const nominal = nominalStart(year, month, startDay)
+  const from = addDays(nominal, -10)
+  const to   = addDays(nominal, 16)
+
+  let best = null
+  for (const tx of transactions) {
+    if (tx.type !== 'income' || tx.category !== 'Salary') continue
+    if (tx.date < from || tx.date > to) continue
+    const distance = Math.abs(daysBetween(nominal, tx.date))
+    if (!best || distance < best.distance || (distance === best.distance && tx.date < best.date)) {
+      best = { date: tx.date, distance }
     }
   }
-  const prevYear  = month === 0 ? year - 1 : year
-  const prevMonth = month === 0 ? 11 : month - 1
+  return best?.date ?? nominal
+}
+
+// The end comes from the next period's start, so there are no gaps or overlaps.
+export function periodRange(ym, transactions, startDay) {
   return {
-    start: `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`,
-    end:   `${year}-${String(month + 1).padStart(2, '0')}-${String(startDay - 1).padStart(2, '0')}`,
+    start: periodStart(ym, transactions, startDay),
+    end: addDays(periodStart(shiftMonth(ym, 1), transactions, startDay), -1),
   }
 }
 
-/**
- * Salary-anchored range: finds the actual Salary income transactions to
- * define period boundaries instead of a fixed calendar day.
- *
- * "June" period = date May salary landed → day before June salary lands.
- * Falls back to fiscalRange when no salary transaction is found.
- */
-export function salaryAnchoredRange(year, month, transactions, fallbackStartDay) {
-  const fallback = fiscalRange(year, month, fallbackStartDay)
-
-  const isSalary = tx =>
-    tx.type === 'income' && tx.category === 'Salary'
-
-  // Opening salary: search in the last ~2 weeks of the previous calendar month
-  // through the first ~10 days of this calendar month
-  const prevYear  = month === 0 ? year - 1 : year
-  const prevMonth = month === 0 ? 11 : month - 1
-  const openFrom = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-15`
-  const openTo   = `${year}-${String(month + 1).padStart(2, '0')}-10`
-
-  const openSalary = transactions.find(tx =>
-    isSalary(tx) && tx.date >= openFrom && tx.date <= openTo
-  )
-
-  const start = openSalary?.date ?? fallback.start
-
-  // Closing salary: search in the last ~2 weeks of this calendar month
-  // through the first ~10 days of next calendar month
-  const nextYear  = month === 11 ? year + 1 : year
-  const nextMonth = month === 11 ? 0 : month + 1
-  const closeFrom = `${year}-${String(month + 1).padStart(2, '0')}-15`
-  const closeTo   = `${nextYear}-${String(nextMonth + 1).padStart(2, '0')}-10`
-
-  const closeSalary = transactions.find(tx =>
-    isSalary(tx) && tx.date >= closeFrom && tx.date <= closeTo
-  )
-
-  // Period ends the day before the next salary arrives
-  const end = closeSalary ? prevDay(closeSalary.date) : fallback.end
-
-  return { start, end }
+export function periodContaining(dateStr, transactions, startDay) {
+  const [y, m] = dateStr.split('-').map(Number)
+  let ym = shiftMonth({ year: y, month: m - 1 }, 2)
+  while (periodStart(ym, transactions, startDay) > dateStr) ym = shiftMonth(ym, -1)
+  return ym
 }
 
-/**
- * Returns the current fiscal month as { year, month } using the fixed
- * startDay heuristic (used for the month picker default and isCurrent check).
- */
-export function currentFiscalMonth(startDay) {
-  const now = new Date()
-  if (startDay > 1 && now.getDate() >= startDay) {
-    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-    return { year: next.getFullYear(), month: next.getMonth() }
-  }
-  return { year: now.getFullYear(), month: now.getMonth() }
+export function compareMonths(a, b) {
+  return a.year - b.year || a.month - b.month
 }

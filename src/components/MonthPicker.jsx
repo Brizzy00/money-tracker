@@ -1,22 +1,8 @@
 import { useState } from 'react'
-import { currentFiscalMonth } from '../utils/fiscal'
+import { compareMonths, shiftMonth } from '../utils/fiscal'
 
-export default function MonthPicker({ value, onChange, fiscalStartDay }) {
-  const fiscal    = currentFiscalMonth(fiscalStartDay)
-  const isCurrent = value.year === fiscal.year && value.month === fiscal.month
-
-  function prev() {
-    onChange(value.month === 0
-      ? { year: value.year - 1, month: 11 }
-      : { year: value.year, month: value.month - 1 })
-  }
-
-  function next() {
-    if (isCurrent) return
-    onChange(value.month === 11
-      ? { year: value.year + 1, month: 0 }
-      : { year: value.year, month: value.month + 1 })
-  }
+export default function MonthPicker({ value, max, onChange }) {
+  const atEnd = compareMonths(value, max) >= 0
 
   const label = new Date(value.year, value.month, 1)
     .toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
@@ -29,23 +15,23 @@ export default function MonthPicker({ value, onChange, fiscalStartDay }) {
       borderRadius: 10,
       padding: '3px 4px',
     }}>
-      <NavBtn onClick={prev} disabled={false}>
+      <NavBtn label="Previous period" onClick={() => onChange(shiftMonth(value, -1))}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
           <path d="M7.5 9L4.5 6l3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
       </NavBtn>
 
-      <span style={{
+      <span data-testid="period" style={{
         fontSize: '0.78rem', fontWeight: 500,
         color: 'var(--text-2)',
-        padding: '0 0.5rem',
-        minWidth: 84, textAlign: 'center',
+        padding: '0 0.2rem',
+        minWidth: 76, whiteSpace: 'nowrap', textAlign: 'center',
         userSelect: 'none',
       }}>
         {label}
       </span>
 
-      <NavBtn onClick={next} disabled={isCurrent}>
+      <NavBtn label="Next period" onClick={() => onChange(shiftMonth(value, 1))} disabled={atEnd}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
           <path d="M4.5 3L7.5 6l-3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
@@ -54,10 +40,11 @@ export default function MonthPicker({ value, onChange, fiscalStartDay }) {
   )
 }
 
-function NavBtn({ onClick, disabled, children }) {
+function NavBtn({ label, onClick, disabled, children }) {
   const [h, setH] = useState(false)
   return (
     <button
+      aria-label={label}
       onClick={onClick}
       disabled={disabled}
       style={{

@@ -1,25 +1,44 @@
 # Money Tracker
 
-A local-only personal finance tracker. All data lives in your browser's localStorage — no accounts, no servers.
+A personal finance tracker that runs entirely in your browser. No account and no server: your data stays in the browser's localStorage. Amounts are in naira (₦).
 
 ## Features
 
-- **Dashboard** — net balance, monthly income/expenses, budget alerts, top spending categories, 6-month trend chart
-- **Transactions** — add, edit, delete, search, and filter; grouped by day with daily totals; CSV export
-- **Budgets** — per-category monthly limits with progress bars and over-budget warnings
-- **Recurring transactions** — daily/weekly/monthly entries auto-generated on app load
-- **Salary-anchored months** — periods run from payday to payday (detected from Salary income transactions), with a fixed-day fallback configurable in Settings
-- **Backup** — export/import all data as JSON
+- **Safe to spend**: what's left until payday, in total and per day, after setting aside bills that are due
+- **Pay periods**: months run from payday to payday, starting on the day your salary actually lands
+- **Recurring transactions**: daily, weekly or monthly, with edit, pause and stop
+- **Accounts**: opening balances, transfers, and savings kept out of safe to spend
+- **Bank statement import**: reads CSV exports, suggests categories and skips what's already recorded
+- **Budgets**: monthly limits per category, with alerts from 75%
+- **Search and filters** for one period or all time, with CSV export
+- **Backup and restore** as a JSON file
 
-## Tech
+## Your data
 
-Vite + React, inline styles with CSS variables, localStorage persistence. No backend.
+Data lives only in the browser you use. Clearing browser data deletes it, so download a backup from Settings regularly.
 
 ## Development
 
 ```bash
 npm install
-npm run dev      # start dev server
-npm run build    # production build to dist/
-npm run lint     # eslint
+npm run dev        # start the app
+npm run build      # production build in dist/
+npm run lint
+npm test           # unit tests (Vitest)
+
+npx playwright install chromium   # once
+npm run test:e2e   # browser tests (Playwright)
 ```
+
+Built with React, Vite and Tailwind CSS.
+
+- `src/lib`: storage, recurring transactions, balances, backups and CSV import
+- `src/utils`: dates, pay periods and formatting
+- `src/components`: screens
+- `e2e`: browser tests
+
+## How amounts are worked out
+
+- **Balance today** is each account's opening balance plus everything recorded up to today. Future-dated transactions don't count until their date.
+- **Safe to spend** is the balance of everyday accounts minus expenses and outgoing transfers due before the next payday. Expected income isn't counted until it arrives.
+- **A period's name** depends on payday. With a payday from the 15th onwards, the period starting in May is "June". With an earlier payday, the period starting in June is "June".

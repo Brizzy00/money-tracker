@@ -1,28 +1,13 @@
-import { salaryAnchoredRange, currentFiscalMonth } from '../utils/fiscal'
-import { fmtShort } from '../utils/format'
+import { periodRange, shiftMonth } from '../utils/fiscal'
+import { fmt, fmtShort } from '../utils/format'
+import { totals } from '../lib/money'
 
-function getLast6Months(fiscalStartDay) {
-  const base = currentFiscalMonth(fiscalStartDay)
-  const months = []
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(base.year, base.month - i, 1)
-    months.push({
-      year: d.getFullYear(),
-      month: d.getMonth(),
-      label: d.toLocaleDateString('en-US', { month: 'short' }),
-    })
-  }
-  return months
-}
-
-export default function SpendingChart({ transactions, fiscalStartDay }) {
-  const months = getLast6Months(fiscalStartDay)
-
-  const data = months.map(({ year, month, label }) => {
-    const { start, end } = salaryAnchoredRange(year, month, transactions, fiscalStartDay)
-    const txs = transactions.filter(tx => tx.date >= start && tx.date <= end)
-    const income  = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0)
-    const expense = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
+export default function SpendingChart({ transactions, fiscalStartDay, currentMonth }) {
+  const data = [-5, -4, -3, -2, -1, 0].map(n => {
+    const ym = shiftMonth(currentMonth, n)
+    const { start, end } = periodRange(ym, transactions, fiscalStartDay)
+    const { income, expense } = totals(transactions.filter(tx => tx.date >= start && tx.date <= end))
+    const label = new Date(ym.year, ym.month, 1).toLocaleDateString('en-US', { month: 'short' })
     return { label, income, expense }
   })
 
@@ -66,7 +51,7 @@ export default function SpendingChart({ transactions, fiscalStartDay }) {
                   {/* Income bar */}
                   <div
                     style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' }}
-                    title={`Income: ₦${income.toLocaleString()}`}
+                    title={`Income: ${fmt(income)}`}
                   >
                     {income > 0 && (
                       <div style={{
@@ -82,7 +67,7 @@ export default function SpendingChart({ transactions, fiscalStartDay }) {
                   {/* Expense bar */}
                   <div
                     style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' }}
-                    title={`Expenses: ₦${expense.toLocaleString()}`}
+                    title={`Expenses: ${fmt(expense)}`}
                   >
                     {expense > 0 && (
                       <div style={{
