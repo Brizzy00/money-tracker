@@ -2,6 +2,8 @@
 
 A personal finance tracker that runs entirely in your browser. No account and no server: your data stays in the browser's localStorage. Amounts are in naira (₦).
 
+**Open it: https://brizzy00.github.io/money-tracker/**
+
 ## Features
 
 - **Safe to spend**: what's left until payday, in total and per day, after setting aside bills that are due
@@ -36,6 +38,8 @@ Built with React, Vite and Tailwind CSS.
 - `src/utils`: dates, pay periods and formatting
 - `src/components`: screens
 - `e2e`: browser tests
+
+Every push to `main` is checked and published to GitHub Pages.
 
 ## How amounts are worked out
 
