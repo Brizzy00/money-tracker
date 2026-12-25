@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import writeXlsxFile from 'write-excel-file/node'
-import { opayPDF } from '../test/statement.js'
+import { accessPages, opayPDF, opayTables } from '../test/statement.js'
 
 const pdf = async options => ({ name: 'opay.pdf', mimeType: 'application/pdf', buffer: await opayPDF(options) })
 const saved = (page, name) => page.evaluate(k => JSON.parse(localStorage.getItem(`money-tracker-${k}`)), name)
@@ -80,4 +80,78 @@ test('explains files it can’t read', async ({ page }) => {
   const dialog = await openImport(page)
   await dialog.getByLabel('Statement file').setInputFiles({ name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') })
   await expect(dialog.getByRole('alert')).toContainText('couldn’t be opened')
+})
+
+const csv = rows => ({ name: 's.csv', mimeType: 'text/csv', buffer: Buffer.from(rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n')) })
+const people = [
+  ['Date', 'Description', 'Debit', 'Credit'],
+  ['01/03/2026', 'Transfer to GRACE OBI', '3000', ''],
+  ['02/03/2026', 'Transfer to GRACE OBI', '2000', ''],
+  ['03/03/2026', 'Transfer to GRACE OBI for fuel', '1000', ''],
+  ['04/03/2026', 'Transfer to MUSA BELLO', '700', ''],
+  ['05/03/2026', 'BOLT RIDE', '500', ''],
+]
+
+test('asks what unexplained transfers were for, and remembers the answer', async ({ page }) => {
+  let dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(csv(people.slice(0, 3).concat(people.slice(4))))
+  await expect(dialog.getByRole('button', { name: 'Needs your answer (2)' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog).toContainText('2 payees left, worth ₦5,700')
+  await expect(dialog.getByLabel('Category for BOLT RIDE')).toHaveCount(0)
+  await dialog.getByLabel('Category for Transfer to GRACE OBI').selectOption('Housing')
+  await expect(dialog).toContainText('1 payee left, worth ₦700')
+  await dialog.getByRole('button', { name: 'Import 4 transactions' }).click()
+
+  dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(csv([people[0], ['08/03/2026', 'Transfer to GRACE OBI', '900', '']]))
+  await expect(dialog.getByLabel('Category for Transfer to GRACE OBI')).toHaveValue('Housing')
+})
+
+test('one payee can be answered payment by payment', async ({ page }) => {
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(csv(people.slice(0, 3)))
+  await dialog.getByRole('button', { name: 'Set each payment for Transfer to GRACE OBI' }).click()
+  const choices = dialog.getByLabel('Category for Transfer to GRACE OBI')
+  await expect(choices).toHaveCount(2)
+  await choices.nth(0).selectOption('Housing')
+  await choices.nth(1).selectOption('Loans')
+  await dialog.getByRole('button', { name: 'Import 2 transactions' }).click()
+  expect((await saved(page, 'transactions')).map(t => [t.amount, t.category]).sort((a, b) => a[0] - b[0])).toEqual([[2000, 'Loans'], [3000, 'Housing']])
+})
+
+test('changing one saved payment offers to change the payee’s others', async ({ page }) => {
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(csv(people.slice(0, 3).concat([people[4]])))
+  await dialog.getByRole('button', { name: 'Import 3 transactions' }).click()
+  await page.getByRole('button', { name: /^Edit.*GRACE OBI/ }).first().click()
+  await page.getByRole('dialog').getByLabel('Category').selectOption('Housing')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  const categories = async () => (await saved(page, 'transactions')).map(t => t.category).sort()
+  expect(await categories()).toEqual(['Housing', 'Other', 'Other'])
+  await page.getByRole('button', { name: 'Change it too' }).click()
+  expect(await categories()).toEqual(['Housing', 'Housing', 'Other'])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  expect(await categories()).toEqual(['Housing', 'Other', 'Other'])
+})
+
+test('reads OPay’s Excel file, both sheets', async ({ page }) => {
+  const sheets = opayTables().map((rows, i) => ({ sheet: `Sheet${i + 1}`, data: rows.map(r => r.map(value => ({ type: String, value }))) }))
+  const file = await writeXlsxFile(sheets)
+  const buffer = Buffer.isBuffer(file) ? file : await file.toBuffer()
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles({ name: 'opay.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer })
+  await expect(dialog).toContainText('add up exactly to the closing balance of ₦72,000.25')
+  await expect(dialog.getByRole('button', { name: 'Import 6 transactions' })).toBeEnabled()
+})
+
+test('reads an Access Bank PDF and starts months on its salary', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-04-28T10:00:00+01:00'))
+  await page.reload()
+  const dialog = await openImport(page)
+  await dialog.getByLabel('Statement file').setInputFiles(await pdf({ pages: accessPages() }))
+  await expect(dialog).toContainText('add up exactly to the closing balance of ₦203,989.25')
+  await expect(dialog).toContainText('Left out 1 failed transfer that the bank reversed')
+  await dialog.getByRole('button', { name: 'Import 8 transactions' }).click()
+  const all = await saved(page, 'transactions')
+  expect(all.filter(t => t.category === 'Salary').map(t => t.date).sort()).toEqual(['2026-03-25', '2026-04-25'])
 })

@@ -1,5 +1,5 @@
-import { payeeOf } from './csv'
-import { accountOf } from './money'
+import { categoryFromNote, payeeOf } from './smart'
+import { accountOf, sum } from './money'
 
 export const TRANSFER = 'Transfer'
 export const NEW_ACCOUNT = 'new'
@@ -11,25 +11,36 @@ export function typeOf({ category, flow }) {
   return flow === 'in' ? 'income' : 'expense'
 }
 
-// Groups entries by payee, so one choice covers every payment to them.
-// Biggest totals come first.
-export function groupByPayee(entries, categorise) {
+// Groups entries by payee, so one choice covers every payment to them. A
+// payment whose note says something different gets its own group, and groups in
+// `split` are listed one payment at a time. Biggest totals come first.
+export function groupByPayee(entries, categorise, split = new Set()) {
   const groups = new Map()
-  for (const e of entries) {
-    const key = `${e.own ? 'own' : ''}:${e.flow}:${payeeOf(e.description)}`
-    if (!groups.has(key)) groups.set(key, { key, own: e.own, flow: e.flow, description: e.description, kobo: 0, entries: [] })
-    const g = groups.get(key)
-    g.entries.push(e)
-    g.kobo += Math.round(e.amount * 100)
-  }
-  return [...groups.values()]
-    .map(({ kobo, ...g }) => ({
+  // An employer sometimes leaves "salary" out of the note.
+  const employers = new Set(entries
+    .filter(e => e.flow === 'in' && !e.own && categoryFromNote('income', e.description) === 'Salary')
+    .map(e => payeeOf(e.description)))
+  entries.forEach((e, i) => {
+    const type = e.flow === 'in' ? 'income' : 'expense'
+    const noted = e.own ? null : categoryFromNote(type, e.description)
+      ?? (type === 'income' && !e.description.includes(',') && employers.has(payeeOf(e.description)) ? 'Salary' : null)
+    const base = `${e.own ? 'own' : ''}:${e.flow}:${payeeOf(e.description)}:${noted ?? ''}`
+    const key = split.has(base) ? `${base}:${i}` : base
+    if (!groups.has(key)) groups.set(key, { key, base, own: e.own, noted, flow: e.flow, type, description: e.description, entries: [] })
+    groups.get(key).entries.push(e)
+  })
+  return [...groups.values()].map(({ type, ...g }) => {
+    const known = g.own ? TRANSFER : g.noted ?? categorise(type, g.description.split(',')[0])
+    const single = g.entries.length === 1
+    return {
       ...g,
       // Notes differ between payments, so a shared row shows only the payee.
-      label: (g.entries.length > 1 ? g.description.split(',')[0] : g.description) || 'No description',
-      total: kobo / 100, category: g.own ? TRANSFER : categorise(typeOf(g), g.description),
-    }))
-    .sort((a, b) => b.total - a.total)
+      label: (single ? g.description : g.description.split(',')[0]) || 'No description',
+      total: sum(g.entries),
+      category: known ?? 'Other',
+      ask: known === null,
+    }
+  }).sort((a, b) => b.total - a.total)
 }
 
 // Turns the chosen groups into transactions, creating accounts where needed.
@@ -44,13 +55,15 @@ export function buildImport({ groups, accounts, accountId, source, opening }) {
   }
 
   // Remembered so the next statement goes to the same account.
-  if (source) next = next.map(a => a.id === target ? { ...a, source } : a)
+  next = next.map(a => a.id === target ? { ...a, hasStatement: true, ...(source && { source }) } : a)
 
-  // Transfers go to the account named after that bank, or to a catch-all.
+  // Transfers go to the account named after that bank, or to a catch-all. An
+  // account with its own statement already gets its side of the transfer from
+  // there, so using it here would count the money twice.
   let other = next.find(a => a.untracked && a.id !== target)
   const otherSide = entry => {
     const bank = entry.bank?.toLowerCase()
-    const named = bank && next.find(a => a.id !== target && !a.untracked && a.name.toLowerCase() === bank)
+    const named = bank && next.find(a => a.id !== target && !a.untracked && !a.hasStatement && !a.source && a.name.toLowerCase() === bank)
     if (named) return named.id
     if (!other) {
       other = { id: crypto.randomUUID(), name: OTHER_NAME, opening: 0, everyday: false, untracked: true }

@@ -43,6 +43,25 @@ export const deleteTransaction = id =>
 export const addTransactions = txs =>
   store.update(s => ({ transactions: [...txs, ...s.transactions] }))
 
+// Gives other transactions the same type and category as one just edited.
+export function applyToAll(ids, { type, category, toAccountId }) {
+  const chosen = new Set(ids)
+  return store.update(s => ({
+    transactions: s.transactions.map(t => {
+      if (!chosen.has(t.id)) return t
+      const next = { ...t, type, category }
+      if (type === 'transfer') next.toAccountId = toAccountId
+      else delete next.toAccountId
+      return next
+    }),
+  }))
+}
+
+export const restoreTransactions = originals => {
+  const byId = new Map(originals.map(t => [t.id, t]))
+  return store.update(s => ({ transactions: s.transactions.map(t => byId.get(t.id) ?? t) }))
+}
+
 // Adds the transactions and any account changes they need in one step.
 export const importStatement = ({ transactions, accounts }) =>
   store.update(s => ({ transactions: [...transactions, ...s.transactions], accounts }))

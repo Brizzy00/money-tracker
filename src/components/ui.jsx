@@ -61,7 +61,7 @@ export function Modal({ title, onClose, children, width = 440 }) {
 
 export function Toast({ toast, onClose }) {
   useEffect(() => {
-    const timer = setTimeout(onClose, 8000)
+    const timer = setTimeout(onClose, toast.action ? 15000 : 8000)
     return () => clearTimeout(timer)
   }, [toast, onClose])
 
@@ -70,6 +70,7 @@ export function Toast({ toast, onClose }) {
       <span>{toast.message}</span>
       <span style={{ display: 'flex' }}>
         {toast.undo && <button type="button" onClick={() => { toast.undo(); onClose() }}>Undo</button>}
+        {toast.action && <button type="button" style={{ whiteSpace: 'nowrap' }} onClick={() => { onClose(); toast.run() }}>{toast.action}</button>}
         <button type="button" aria-label="Dismiss" onClick={onClose}>×</button>
       </span>
     </div>

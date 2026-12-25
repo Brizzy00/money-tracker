@@ -6,7 +6,8 @@ import { migrateRecurring, nextOccurrence, occurrencesBetween, resumeRule, runRu
 import { accountBalance, safeToSpend, sum, totals } from './money'
 import { createStore, defaultData } from './store'
 import { buildBackup, parseBackup } from './backup'
-import { detectColumns, detectDateOrder, makeCategoriser, markDuplicates, parseAmount, parseCSV, parseDate, readStatement, toCSV } from './csv'
+import { detectColumns, detectDateOrder, markDuplicates, parseAmount, parseCSV, parseDate, readStatement, toCSV } from './csv'
+import { makeCategoriser } from './smart'
 
 const salary = date => ({ id: date, type: 'income', category: 'Salary', amount: 1000, date })
 const expense = (date, amount, extra) => ({ id: `${date}-${amount}`, type: 'expense', category: 'Other', amount, date, ...extra })
@@ -263,7 +264,7 @@ describe('bank statements', () => {
     const guess = makeCategoriser([expense('2026-01-01', 5, { description: 'POS 123 MAMA PUT', category: 'Food & Drink' })])
     expect(guess('expense', 'POS 987 Mama Put')).toBe('Food & Drink')
     expect(guess('income', 'SALARY MARCH')).toBe('Salary')
-    expect(guess('expense', 'xyz')).toBe('Other')
+    expect(guess('expense', 'xyz')).toBe(null)
   })
   it('quotes every exported field', () => {
     const csv = toCSV([expense('2026-03-01', 5, { category: 'Food, drink', description: 'a "b"' })], [{ id: 'main', name: 'Bank' }])

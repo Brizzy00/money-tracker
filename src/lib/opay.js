@@ -1,4 +1,4 @@
-import { parseAmount, parseDate } from './csv'
+import { SWEEP, parseAmount, parseDate } from './csv'
 import { sum } from './money'
 
 // Reads an OPay statement PDF from positioned text: one list per page of
@@ -120,10 +120,11 @@ function readSections(pages) {
 
 const words = s => new Set(s.toUpperCase().match(/[A-Z]+/g) ?? [])
 
-// The same person, whatever order the bank prints the names in.
-function samePerson(a, b) {
-  const [x, y] = [words(a), words(b)]
-  return x.size >= 2 && x.size === y.size && [...x].every(w => y.has(w))
+// The account holder, whatever order the bank prints the names in and even if
+// it leaves one out. At least two names must match, with no extra ones.
+export function isHolder(name, holder) {
+  const [x, y] = [words(name), words(holder)]
+  return x.size >= 2 && [...x].every(w => y.has(w))
 }
 
 // "Transfer to ADA OBI | GTBank | 0123456789 | rent" becomes
@@ -136,48 +137,46 @@ function tidy(description) {
     .join(', ').slice(0, 140)
 }
 
-export function parseOPay(pages) {
-  const sections = readSections(pages)
+// Sections are { name, opening, closing, rows: [{ time, description, debit, credit, ref }] }.
+function interpret(sections, holder) {
   const wallet = sections.find(s => s.name === 'Wallet')
   const savings = sections.find(s => s.name === 'Savings')
-  if (!wallet?.rows.length) throw new Error('No transactions were found in this statement')
-
-  const items = pages[0]
-  const holder = (() => {
-    const l = items.find(i => i.s === 'Account Name')
-    return l ? text(items.filter(i => i.y > l.y + 4 && i.y < l.y + 16 && near(i.x, l.x, 5))) : ''
-  })()
-
+  const complete = Boolean(wallet && savings)
   const refs = section => new Set((section?.rows ?? []).map(r => r.ref))
   const [walletRefs, savingsRefs] = [refs(wallet), refs(savings)]
   let sweeps = 0
-  const unreadable = []
+  let unreadable = 0
+  let net = 0 // in kobo
   const entries = []
   const interest = new Map()
 
-  const read = (rows, otherRefs, isWallet) => {
-    for (const row of rows) {
-      const description = text(row.lines)
+  for (const section of [wallet, savings].filter(Boolean)) {
+    const isWallet = section === wallet
+    const otherRefs = isWallet ? savingsRefs : walletRefs
+    for (const row of section.rows) {
+      const { description } = row
       const date = parseDate(row.time)
       const debit = row.debit === '--' ? 0 : parseAmount(row.debit)
       const credit = row.credit === '--' ? 0 : parseAmount(row.credit)
       if (!date || debit === null || credit === null || !row.ref || (debit > 0) === (credit > 0)) {
-        unreadable.push(row.time)
-        continue
-      }
-      if (otherRefs.has(row.ref)) {
-        if (isWallet) sweeps++
+        unreadable++
         continue
       }
       // Bonuses paid inside a Targets plan are listed but never reach the wallet.
       if (credit > 0 && /^Targets Deposit/.test(description)) continue
-
       const amount = debit || credit
       const flow = debit ? 'out' : 'in'
+      net += Math.round(amount * 100) * (debit ? -1 : 1)
+
+      // With one section there's nothing to match against, so go by the name.
+      if (complete ? otherRefs.has(row.ref) : SWEEP.test(description)) {
+        if (isWallet || !complete) sweeps++
+        continue
+      }
       if (!isWallet && /Interest Earned/.test(description)) {
         // Interest is paid daily in kobo, so keep one entry a month.
         const month = date.slice(0, 7)
-        const entry = interest.get(month) ?? { date, time: row.time, flow, amounts: [], description: 'OWealth interest', ref: `owealth-interest-${month}` }
+        const entry = interest.get(month) ?? { flow, amounts: [], description: 'OWealth interest', ref: `owealth-interest-${month}` }
         interest.set(month, { ...entry, date, time: row.time, amounts: [...entry.amounts, amount] })
         continue
       }
@@ -186,12 +185,10 @@ export function parseOPay(pages) {
         date, time: row.time, flow, amount, ref: row.ref,
         description: tidy(description) || 'No description',
         bank: other ? description.split('|')[1]?.trim() : undefined,
-        own: samePerson(other, holder) || SAVINGS.test(description),
+        own: isHolder(other, holder) || SAVINGS.test(description),
       })
     }
   }
-  read(wallet.rows, savingsRefs, true)
-  if (savings) read(savings.rows, walletRefs, false)
   for (const { amounts, ...entry } of interest.values()) entries.push({ ...entry, amount: sum(amounts, n => n), own: false })
 
   const add = key => {
@@ -199,13 +196,50 @@ export function parseOPay(pages) {
     return values.includes(null) ? null : sum(values, n => n)
   }
   const [opening, closing] = [add('opening'), add('closing')]
-  const net = sum(entries, e => e.flow === 'in' ? e.amount : -e.amount)
   entries.sort((a, b) => a.date.localeCompare(b.date) || a.time.slice(-8).localeCompare(b.time.slice(-8)))
 
   return {
-    source: 'OPay', entries, sweeps, unreadable: unreadable.length, opening, closing,
-    // How far the entries are from explaining the change in balance. Zero means
+    source: 'OPay', holder, entries, sweeps, unreadable, complete, opening, closing,
+    // How far the rows are from explaining the change in balance. Zero means
     // nothing was missed or counted twice.
-    difference: opening === null || closing === null ? null : sum([opening, net, -closing], n => n),
+    difference: opening === null || closing === null ? null : sum([opening, net / 100, -closing], n => n),
   }
+}
+
+export function parseOPay(pages) {
+  const sections = readSections(pages).map(s => ({ ...s, rows: s.rows.map(r => ({ ...r, description: text(r.lines) })) }))
+  if (!sections.some(s => s.name === 'Wallet' && s.rows.length)) throw new Error('No transactions were found in this statement')
+  const label = pages[0].find(i => i.s === 'Account Name')
+  const holder = label ? text(pages[0].filter(i => i.y > label.y + 4 && i.y < label.y + 16 && near(i.x, label.x, 5))) : ''
+  return interpret(sections, holder)
+}
+
+const TITLE = /^(Wallet|Savings) Account Statement$/
+
+// OPay's CSV has one section per file. Its Excel file has a sheet for each.
+export const isOPayTable = tables => tables.some(rows => TITLE.test(rows[0]?.[0] ?? ''))
+
+export function parseOPayTable(tables) {
+  let holder = ''
+  const sections = tables.filter(rows => TITLE.test(rows[0]?.[0] ?? '')).map(rows => {
+    const top = rows.slice(0, 12)
+    const after = label => {
+      const row = top.find(r => r.includes(label))
+      return row ? row[row.indexOf(label) + 1] : ''
+    }
+    holder ||= after('Account Name')
+    const headerRow = rows.findIndex(r => r.includes('Transaction Reference'))
+    const column = pattern => rows[headerRow]?.findIndex(h => pattern.test(h)) ?? -1
+    const at = {
+      time: column(/^Trans/), description: column(/^Description/), debit: column(/^Debit/),
+      credit: column(/^Credit/), ref: column(/^Transaction Reference/),
+    }
+    if (headerRow < 0 || Object.values(at).includes(-1)) throw new Error('This OPay statement has a layout the app doesn’t know')
+    return {
+      name: rows[0][0].match(TITLE)[1],
+      opening: parseAmount(after('Opening Balance')), closing: parseAmount(after('Closing Balance')),
+      rows: rows.slice(headerRow + 1).map(r => Object.fromEntries(Object.entries(at).map(([k, i]) => [k, r[i] ?? '']))),
+    }
+  })
+  return interpret(sections, holder)
 }

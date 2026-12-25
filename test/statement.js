@@ -73,13 +73,65 @@ export function opayPages({ closing = 72000.25 } = {}) {
   return [one, two]
 }
 
-export async function opayPDF({ password } = {}) {
+// The same statement as OPay's Excel file: a sheet for each section.
+export function opayTables() {
+  const sheet = (name, opening, closing, data) => [
+    [`${name} Account Statement`],
+    ['Account Name', 'ADA EXAMPLE TESTER'],
+    ['Opening Balance', `₦${money(opening)}`, 'Closing Balance', `₦${money(closing)}`],
+    ['Trans. Time', 'Value Date', 'Description', 'Debit(₦)', 'Credit(₦)', 'Balance After(₦)', 'Channel', 'Transaction Reference'],
+    ...data.map(([time, lines, debit, credit, balance, ref]) =>
+      [time, time.slice(0, 11), lines.join(' '), debit ? money(debit) : '--', credit ? money(credit) : '--', money(balance), 'Mobile', ref]),
+  ]
+  return [sheet('Wallet', 0, 0, WALLET), sheet('Savings', 500, 72000.25, SAVINGS)]
+}
+
+// A made-up Access Bank statement: [date, description lines, debit, credit].
+const ACCESS = [
+  ['01-MAR-26', ['Opening Balance'], '-', '0.00'],
+  ['02-MAR-26', ['Transfer from GRACE OBI'], '-', '500.00'],
+  ['03-MAR-26', ['Transfer from ADA EXAMPLE', 'TESTER'], '-', '20,000.00'],
+  ['04-MAR-26', ['MOBILE TRF TO PAY/ ADA EXAMPLE TESTER'], '4,000.00', '-'],
+  ['04-MAR-26', ['COMMISSION MOBILE TRF TO PAY/ ADA EXAMPLE', 'TESTER'], '10.00', '-'],
+  ['04-MAR-26', ['VAT MOBILE TRF TO PAY/ ADA EXAMPLE TESTER'], '0.75', '-'],
+  ['05-MAR-26', ['MOBILE TRF TO FBN/ Fuel /MUSA BELLO'], '1,500.00', '-'],
+  ['06-MAR-26', ['MOBILE TRF TO ZIB/ /BAYO OBI'], '7,000.00', '-'],
+  ['06-MAR-26', ['COMMISSION MOBILE TRF TO ZIB/ /BAYO OBI'], '25.00', '-'],
+  ['07-MAR-26', ['Reversal of-MOBILE TRF TO ZIB/ /BAYO OBI'], '-7,000.00', '-'],
+  ['07-MAR-26', ['Reversal of-HANDLING CHARGE MOBILE TRF', 'TO ZIB/ /BAYO OBI'], '-25.00', '-'],
+  ['25-MAR-26', ['Paystack/MARCH 2026 SALARYEXAMPLE WORKS', 'LIMITED'], '-', '90,000.00'],
+  ['25-APR-26', ['Paystack/Transfer from EXAMPLE WORKS', 'LIMITEDEXAMPLE WORKS LIMITED'], '-', '90,000.00'],
+  ['26-APR-26', ['EXAMPLE WORKS LIMITED/2026 EOY Bonus'], '-', '8,000.00'],
+]
+
+export function accessPages() {
+  const page = []
+  put(page, 63.5, 100, 'Account Name:')
+  put(page, 130, 100, 'ADA EXAMPLE TESTER')
+  put(page, 320, 100, 'Opening Balance:')
+  put(page, 460, 100, '1,000.00')
+  put(page, 320, 116, 'Closing Balance:')
+  put(page, 460, 116, '203,989.25')
+  const at = [59, 120, 181, 363, 424, 485]
+  const line = (y, cells) => cells.forEach((s, i) => s && put(page, at[i], y, s))
+  line(150, ['Posted Date', 'Value Date', 'Description', 'Debit (NGN)', 'Credit (NGN)', 'Balance (NGN)'])
+  let y = 172
+  for (const [date, lines, debit, credit] of ACCESS) {
+    line(y, [date, date, '', debit, credit, '0.00'])
+    lines.forEach((l, i) => put(page, at[2], y + (i - (lines.length - 1) / 2) * 7.5, l))
+    y += 24
+  }
+  put(page, 58, y, 'Send an email to contactcenter@accessbankplc.com')
+  return [page]
+}
+
+export async function opayPDF({ password, pages = opayPages() } = {}) {
   const { default: PDFDocument } = await import('pdfkit')
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: false, ...(password ? { userPassword: password } : {}) })
   const chunks = []
   doc.on('data', c => chunks.push(c))
   const done = new Promise(resolve => doc.on('end', resolve))
-  for (const page of opayPages()) {
+  for (const page of pages) {
     doc.addPage().font('Helvetica').fontSize(4.5)
     for (const { s, x, y } of page) doc.text(s, x, y, { lineBreak: false, baseline: 'alphabetic' })
   }

@@ -4,6 +4,8 @@ import { useFileDrop } from './hooks/useFileDrop'
 import * as actions from './lib/actions'
 import { buildBackup, parseBackup } from './lib/backup'
 import { download } from './lib/csv'
+import { accountOf } from './lib/money'
+import { payeeOf } from './lib/smart'
 import { compareMonths, periodContaining, periodRange } from './utils/fiscal'
 import { fmt } from './utils/format'
 import Dashboard from './components/Dashboard'
@@ -47,7 +49,27 @@ export default function App() {
   }
 
   function saveTransaction(form) {
-    if (actions.saveTransaction(modal.tx, form, today)) closeModal()
+    const before = modal.tx
+    if (!actions.saveTransaction(before, form, today)) return
+    closeModal()
+    if (!before || (before.category === form.category && before.type === form.type)) return
+
+    // Offer the same change for the payee's other transactions.
+    const payee = payeeOf(before.description)
+    const others = payee ? transactions.filter(t =>
+      t.id !== before.id && t.type === before.type && t.category === before.category
+      && accountOf(t) === form.accountId && payeeOf(t.description) === payee) : []
+    if (others.length === 0) return
+    const name = form.type === 'transfer' ? 'an own transfer' : form.category
+    setToast({
+      message: `Saved as ${name}. ${others.length} more from the same payee ${others.length === 1 ? 'is' : 'are'} still ${before.category}.`,
+      action: `Change ${others.length === 1 ? 'it' : 'them'} too`,
+      run: () => {
+        if (actions.applyToAll(others.map(t => t.id), form)) {
+          setToast({ message: `Changed ${others.length} more`, undo: () => actions.restoreTransactions(others) })
+        }
+      },
+    })
   }
 
   function saveRule(form) {

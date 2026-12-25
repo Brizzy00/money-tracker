@@ -112,63 +112,8 @@ export function detectDateOrder(values) {
   return mdy > dmy ? 'mdy' : 'dmy'
 }
 
-const normalise = s => (s ?? '').toLowerCase().replace(/[^a-z]+/g, ' ').trim()
-
-const KEYWORDS = [
-  ['income',  'Salary',        /\b(salary|payroll)\b/],
-  ['income',  'Investment',    /\b(interest|dividend)\b/],
-  ['expense', 'Bills',         /\b(airtime|mobile data|electricity|electric|dstv|gotv|ikedc|ekedc|aedc|internet|sms|stamp duty|charge|charges|fee|vat)\b/],
-  ['expense', 'Transport',     /\b(uber|bolt|fuel|petrol|petroleum|filling station|conoil|lagride|indrive)\b/],
-  ['expense', 'Entertainment', /\b(netflix|spotify|showmax|cinema|cinemas|betting)\b/],
-  ['expense', 'Food & Drink',  /\b(restaurant|chowdeck|glovo|eatery|cafe|supermarket|pizza|chicken|kitchen|foods?|bakery|grills?|suya)\b/],
-  ['expense', 'Shopping',      /\b(jumia|konga|mart|stores?|boutique|shoprite)\b/],
-  ['expense', 'Housing',       /\b(rent)\b/],
-  ['expense', 'Health',        /\b(pharmacy|hospital|clinic)\b/],
-]
-
-// Who the money went to or came from, without the words banks add around it.
-export function payeeOf(description) {
-  const name = normalise(description.split(/[|,]/)[0])
-    .replace(/^(transfer|trf|nip|pos|web|card|payment|purchase|opay)\b/, '')
-    .replace(/^( (transfer|trf|nip|pos|web|card|payment|purchase|to|from|at))+\b/, '')
-    .trim()
-  return name || normalise(description)
-}
-
-// Reuses the category last given to the same description or payee, then to a
-// similar payee ("Shoprite Lekki" and "Shoprite Ikeja"), then tries keywords.
-export function makeCategoriser(transactions) {
-  const past = new Map()
-  const similar = new Map() // first word(s) -> category, or null if they disagree
-  // One shared word is enough for a shop, but not for a person's first name.
-  const stems = description => {
-    const [first, second] = payeeOf(description).split(' ')
-    return [
-      second && `${first} ${second}`,
-      first?.length > 3 && !/^\s*transfer\b/i.test(description) && first,
-    ].filter(Boolean)
-  }
-  for (const t of [...transactions].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (t.type === 'transfer' || !normalise(t.description)) continue
-    past.set(`${t.type}:${normalise(t.description)}`, t.category)
-    past.set(`${t.type}:payee:${payeeOf(t.description)}`, t.category)
-    for (const stem of stems(t.description)) {
-      const key = `${t.type}:${stem}`
-      similar.set(key, similar.has(key) && similar.get(key) !== t.category ? null : t.category)
-    }
-  }
-  return (type, description) => {
-    const text = normalise(description)
-    return past.get(`${type}:${text}`)
-      ?? past.get(`${type}:payee:${payeeOf(description)}`)
-      ?? stems(description).map(stem => similar.get(`${type}:${stem}`)).find(Boolean)
-      ?? KEYWORDS.find(([t, , pattern]) => t === type && pattern.test(text))?.[1]
-      ?? 'Other'
-  }
-}
-
 // OPay's automatic moves in and out of OWealth, which aren't real transactions.
-const SWEEP = /^(auto-save to owealth|owealth withdrawal|withdrawal and payment|withdrawal payout returned)/i
+export const SWEEP = /^(auto-save to owealth|owealth withdrawal|withdrawal and payment|withdrawal payout returned)/i
 
 export function readStatement(rows, { headerRow, columns, order }) {
   const entries = []
@@ -208,10 +153,11 @@ export function markDuplicates(entries, transactions, accountId) {
     const to = t.toAccountId === accountId
     if (!from && !to) continue
     if (t.ref) refs.add(refKey(t.ref, t.amount))
-    else {
-      if (from) count(t, t.type === 'income' ? 'in' : 'out')
-      if (to) count(t, 'in')
-    }
+    // Two references can be compared directly. Date and amount are only for
+    // when either side has none.
+    if (t.ref && entries[0]?.ref) continue
+    if (from) count(t, t.type === 'income' ? 'in' : 'out')
+    if (to) count(t, 'in')
   }
   return entries.map(entry => {
     if (entry.ref && refs.has(refKey(entry.ref, entry.amount))) return { ...entry, duplicate: true }

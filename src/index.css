@@ -196,6 +196,7 @@ h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
 .drop-zone { display: block; border: 2px dashed var(--line-strong); border-radius: 4px; padding: 1.6rem 1.25rem; cursor: pointer; }
 .drop-zone:hover, .drop-zone.is-over { background: var(--surface-2); border-color: var(--text); }
 .drop-zone:focus-within { outline: 3px solid var(--text); outline-offset: 2px; }
+.link { background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; margin-left: 0.7rem; cursor: pointer; }
 .drop-hint { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 2rem; background: #FFC20E; color: #000; font-size: clamp(1.6rem, 6vw, 3rem); font-weight: 750; font-stretch: 88%; line-height: 1.1; text-align: center; pointer-events: none; }
 .payees { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .payees td, .payees th { padding: 0.55rem 0.5rem; border-top: 1px solid var(--line); text-align: left; vertical-align: middle; }

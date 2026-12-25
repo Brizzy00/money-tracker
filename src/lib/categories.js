@@ -1,6 +1,6 @@
 export const PRESET = {
-  expense: ['Food & Drink', 'Housing', 'Transport', 'Shopping', 'Health', 'Entertainment', 'Bills', 'Other'],
-  income: ['Salary', 'Freelance', 'Investment', 'Gift', 'Other'],
+  expense: ['Food & Drink', 'Housing', 'Transport', 'Shopping', 'Health', 'Entertainment', 'Bills', 'Education', 'Family & friends', 'Giving', 'Loans', 'Cash', 'Other'],
+  income: ['Salary', 'Bonus', 'Freelance', 'Investment', 'Gift', 'Family & friends', 'Refund', 'Loans', 'Other'],
 }
 
 export function allCategories(custom, type) {

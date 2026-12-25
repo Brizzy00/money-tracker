@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Field, Labelled, Modal } from './ui'
 import { allCategories } from '../lib/categories'
-import { detectColumns, detectDateOrder, makeCategoriser, markDuplicates, readStatement } from '../lib/csv'
+import { detectColumns, detectDateOrder, markDuplicates, readStatement } from '../lib/csv'
+import { sum } from '../lib/money'
+import { makeCategoriser } from '../lib/smart'
 import { NEW_ACCOUNT, TRANSFER, buildImport, groupByPayee, hasTransactions, typeOf } from '../lib/importBatch'
 import { PasswordNeeded, readStatementFile } from '../lib/readFile'
 import { fmt, fmtDay } from '../utils/format'
@@ -25,6 +27,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   const [withDuplicates, setWithDuplicates] = useState(false)
   const [edits, setEdits] = useState({}) // group key -> { include?, category? }
   const [showAll, setShowAll] = useState(false)
+  const [split, setSplit] = useState(() => new Set())
+  const [view, setView] = useState('ask') // ask | all
   const latest = useRef(0)
 
   async function read(next, pass) {
@@ -34,6 +38,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
     setResult(null)
     setEdits({})
     setShowAll(false)
+    setSplit(new Set())
+    setView('ask')
     setStatus({ step: 'reading' })
     try {
       const found = await readStatementFile(next, {
@@ -80,8 +86,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   const marked = useMemo(() => markDuplicates(parsed.entries, transactions, accountId), [parsed, transactions, accountId])
   const duplicates = marked.filter(e => e.duplicate).length
   const groups = useMemo(
-    () => groupByPayee(marked.filter(e => withDuplicates || !e.duplicate), makeCategoriser(transactions)),
-    [marked, withDuplicates, transactions],
+    () => groupByPayee(marked.filter(e => withDuplicates || !e.duplicate), makeCategoriser(transactions, { holder: statement?.holder }), split),
+    [marked, withDuplicates, transactions, statement, split],
   )
   const final = groups.map(g => ({ include: true, ...g, ...edits[g.key] }))
   const chosen = final.filter(g => g.include)
@@ -89,9 +95,13 @@ export default function StatementImport({ file: dropped, transactions, accounts,
   const edit = (key, change) => setEdits(prev => ({ ...prev, [key]: { ...prev[key], ...change } }))
 
   const isEmpty = accountId === NEW_ACCOUNT || !hasTransactions(accountId, transactions)
-  const canSetOpening = isEmpty && statement?.opening != null
+  const canSetOpening = isEmpty && statement?.complete && statement.opening !== null
   const own = final.filter(g => g.category === TRANSFER).reduce((n, g) => n + g.entries.length, 0)
-  const noSalary = final.some(g => typeOf(g) === 'income') && !final.some(g => g.category === 'Salary')
+
+  const asked = final.filter(g => g.ask)
+  const open = asked.filter(g => g.include && g.category === 'Other')
+  const asking = view === 'ask' && asked.length > 0
+  const listed = asking ? asked : final
 
   function changeLayout(change) {
     setLayout(prev => ({ ...prev, ...change }))
@@ -121,7 +131,7 @@ export default function StatementImport({ file: dropped, transactions, accounts,
         <label className={over ? 'drop-zone is-over' : 'drop-zone'} {...dropProps}>
           <strong style={{ overflowWrap: 'anywhere' }}>{file ? file.name : 'Drop your statement here, or choose a file'}</strong>
           <span className="quiet" style={{ display: 'block', marginTop: 4 }}>
-            {file ? 'Drop or choose another file to replace it.' : 'OPay PDF, or CSV or Excel from any bank. It’s read on this device and never uploaded.'}
+            {file ? 'Drop or choose another file to replace it.' : 'OPay or Access Bank PDF, or CSV or Excel from any bank. It’s read on this device and never uploaded.'}
           </span>
           <input
             type="file" aria-label="Statement file" className="visually-hidden" accept=".pdf,.csv,.txt,.xlsx,.xls"
@@ -176,13 +186,18 @@ export default function StatementImport({ file: dropped, transactions, accounts,
                 {plural(parsed.entries.length, 'transaction')} found{duplicates > 0 && `, ${duplicates.toLocaleString()} already recorded`}.
               </p>
               {statement?.difference === 0 && (
-                <p className="is-in">Checked: these add up exactly to the closing balance of {fmt(statement.closing)}.</p>
+                <p className="is-in">
+                  {statement.complete
+                    ? `Checked: these add up exactly to the closing balance of ${fmt(statement.closing)}.`
+                    : 'Checked: every row adds up to the statement’s own balances.'}
+                </p>
               )}
               {Boolean(statement?.difference) && (
                 <p role="alert" className="is-bad">
                   These are {fmt(Math.abs(statement.difference))} away from the statement’s closing balance, so something may be missing or read wrongly.
                 </p>
               )}
+              {statement?.reversed > 0 && <p className="quiet">Left out {plural(statement.reversed, 'failed transfer')} that the bank reversed.</p>}
               {parsed.sweeps > 0 && <p className="quiet">Left out {plural(parsed.sweeps, 'automatic OWealth move')}, which would count your money twice.</p>}
               {own > 0 && <p className="quiet">{plural(own, 'transfer')} between your own accounts won’t count as income or spending.</p>}
               {parsed.skipped > 0 && <p className="quiet">{plural(parsed.skipped, 'row')} without a date and amount ignored.</p>}
@@ -211,8 +226,18 @@ export default function StatementImport({ file: dropped, transactions, accounts,
 
             {final.length > 0 && (
               <div>
-                <p className="quiet" style={{ marginBottom: 8 }}>
-                  Biggest first. A category applies to every payment in that row{noSalary ? '. Set your pay to Salary, so your months start on payday' : ''}.
+                {asked.length > 0 && (
+                  <div className="segments" role="group" aria-label="Show" style={{ maxWidth: 420, marginBottom: 10 }}>
+                    <button type="button" aria-pressed={asking} onClick={() => { setView('ask'); setShowAll(false) }}>Needs your answer ({asked.length})</button>
+                    <button type="button" aria-pressed={!asking} onClick={() => { setView('all'); setShowAll(false) }}>All ({final.length})</button>
+                  </div>
+                )}
+                <p className="quiet" style={{ marginBottom: 8 }} aria-live="polite">
+                  {asking
+                    ? open.length > 0
+                      ? `The statement doesn’t say what these were for. ${plural(open.length, 'payee')} left, worth ${fmt(sum(open, g => g.total))}. Your answers are remembered next time, and anything you skip is saved as Other.`
+                      : 'All answered.'
+                    : 'Biggest first. A category applies to every payment in that row. If your salary is paid into this account, set it to Salary.'}
                 </p>
                 <div style={{ maxHeight: '45vh', overflow: 'auto', borderBlock: '1px solid var(--line)' }}>
                   <table className="payees">
@@ -220,7 +245,7 @@ export default function StatementImport({ file: dropped, transactions, accounts,
                       <tr><th><span className="visually-hidden">Import</span></th><th>Payee</th><th>Category</th><th style={{ textAlign: 'right' }}>Total</th></tr>
                     </thead>
                     <tbody>
-                      {(showAll ? final : final.slice(0, FIRST)).map(g => (
+                      {(showAll ? listed : listed.slice(0, FIRST)).map(g => (
                         <tr key={g.key} style={{ opacity: g.include ? 1 : 0.6 }}>
                           <td>
                             <input type="checkbox" checked={g.include} aria-label={`Import ${g.label}`}
@@ -230,6 +255,12 @@ export default function StatementImport({ file: dropped, transactions, accounts,
                             {g.label}
                             <span className="quiet" style={{ display: 'block' }}>
                               {g.entries.length === 1 ? fmtDay(g.entries[0].date, true) : `${g.entries.length} times`}
+                              {g.entries.length > 1 && (
+                                <button type="button" className="link" aria-label={`Set each payment for ${g.label}`}
+                                  onClick={() => setSplit(prev => new Set(prev).add(g.base))}>
+                                  Set one by one
+                                </button>
+                              )}
                             </span>
                           </td>
                           <td>
@@ -248,8 +279,8 @@ export default function StatementImport({ file: dropped, transactions, accounts,
                     </tbody>
                   </table>
                 </div>
-                {!showAll && final.length > FIRST && (
-                  <Button onClick={() => setShowAll(true)} style={{ marginTop: 10 }}>Show {plural(final.length - FIRST, 'more payee')}</Button>
+                {!showAll && listed.length > FIRST && (
+                  <Button onClick={() => setShowAll(true)} style={{ marginTop: 10 }}>Show {plural(listed.length - FIRST, 'more payee')}</Button>
                 )}
               </div>
             )}
