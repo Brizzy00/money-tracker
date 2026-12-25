@@ -77,12 +77,12 @@ export default function StatementImport({ transactions, accounts, categories, on
           )}
         </div>
 
-        {error && <p role="alert" style={{ color: 'var(--rose)', fontSize: '0.83rem' }}>{error}</p>}
+        {error && <p role="alert" style={{ color: 'var(--bad)', fontSize: '0.92rem' }}>{error}</p>}
 
         {rows && (
           <>
             <details open={entries.length === 0}>
-              <summary style={{ cursor: 'pointer', fontSize: '0.83rem', color: 'var(--text-2)' }}>Columns and date format</summary>
+              <summary style={{ cursor: 'pointer', fontSize: '0.92rem', color: 'var(--text-2)' }}>Columns and date format</summary>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>
                 {Object.entries(COLUMN_LABELS).map(([name, label]) => (
                   <Labelled key={name} label={label}>
@@ -102,18 +102,18 @@ export default function StatementImport({ transactions, accounts, categories, on
               </div>
             </details>
 
-            <p style={{ fontSize: '0.83rem', color: 'var(--text-2)' }}>
-              {entries.length} found
-              {duplicates > 0 && ` · ${duplicates} already recorded, so not selected`}
-              {skipped > 0 && ` · ${skipped} rows without a date and amount ignored`}
+            <p style={{ fontSize: '0.92rem', color: 'var(--text-2)' }}>
+              {entries.length} found.
+              {duplicates > 0 && ` ${duplicates} already recorded, so not selected.`}
+              {skipped > 0 && ` ${skipped} rows without a date and amount ignored.`}
             </p>
 
             {final.length > 0 && (
-              <div style={{ maxHeight: '42vh', overflow: 'auto', border: '1px solid var(--border)', borderRadius: 12 }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+              <div style={{ maxHeight: '42vh', overflow: 'auto', border: '1px solid var(--line)' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
                   <tbody>
                     {final.map((e, i) => (
-                      <tr key={i} style={{ borderBottom: '1px solid var(--border)', opacity: e.include ? 1 : 0.6 }}>
+                      <tr key={i} style={{ borderBottom: '1px solid var(--line)', opacity: e.include ? 1 : 0.6 }}>
                         <td style={{ padding: '0.5rem 0.7rem' }}>
                           <input type="checkbox" checked={e.include} aria-label={`Import ${e.description || 'row'} on ${e.date}`}
                             onChange={ev => edit(i, { include: ev.target.checked })} />
@@ -122,12 +122,12 @@ export default function StatementImport({ transactions, accounts, categories, on
                         <td style={{ padding: '0.5rem 0.7rem', minWidth: 160, overflowWrap: 'anywhere' }}>{e.description}</td>
                         <td>
                           <Field as="select" value={e.category} aria-label={`Category for ${e.description || 'row'}`}
-                            style={{ padding: '0.3rem 0.5rem', fontSize: '0.8rem' }}
+                            style={{ padding: '0.3rem 0.5rem', fontSize: '0.88rem' }}
                             onChange={ev => edit(i, { category: ev.target.value })}>
                             {[...new Set([...allCategories(categories, e.type), e.category])].map(c => <option key={c}>{c}</option>)}
                           </Field>
                         </td>
-                        <td style={{ padding: '0.5rem 0.7rem', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600, color: e.type === 'income' ? 'var(--gold)' : 'var(--rose)' }}>
+                        <td style={{ padding: '0.5rem 0.7rem', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600, color: e.type === 'income' ? 'var(--in)' : 'var(--text)' }}>
                           {e.type === 'income' ? '+' : '−'}{fmt(e.amount)}
                         </td>
                       </tr>

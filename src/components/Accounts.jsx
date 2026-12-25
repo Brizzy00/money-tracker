@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Field, Labelled, Modal } from './ui'
+import { Button, Section, Field, Labelled, Modal } from './ui'
 import { accountBalance, accountOf, sum } from '../lib/money'
 import { fmt } from '../utils/format'
 
@@ -9,29 +9,26 @@ export default function Accounts({ accounts, transactions, rules, today, onSave,
   const inUse = id => [...transactions, ...rules].some(t => accountOf(t) === id || t.toAccountId === id)
 
   return (
-    <Card
+    <Section
       title="Accounts"
       note="Set each opening balance to what the account held before your first recorded transaction."
-      action={<Button variant="soft" onClick={() => setEditing({ name: '', opening: 0, everyday: true })}>Add account</Button>}
+      action={<Button onClick={() => setEditing({ name: '', opening: 0, everyday: true })}>Add account</Button>}
     >
-      <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <ul className="rows">
         {accounts.map((a, i) => (
-          <li key={a.id} style={{
-            display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '0.9rem 1rem',
-            background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 12,
-          }}>
-            <div style={{ flex: '1 1 160px', minWidth: 0 }}>
-              <p style={{ fontSize: '0.88rem', fontWeight: 500, overflowWrap: 'anywhere' }}>{a.name}</p>
-              <p style={{ fontSize: '0.77rem', color: 'var(--text-3)' }}>
+          <li key={a.id} className="row row-wrap">
+            <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+              <p className="row-name">{a.name}</p>
+              <p className="quiet">
                 {a.everyday ? 'Counts towards safe to spend' : 'Not counted in safe to spend'}
               </p>
             </div>
-            <span style={{ fontSize: '1rem', fontWeight: 600, color: balances[i] < 0 ? 'var(--rose)' : 'var(--text)' }}>{fmt(balances[i])}</span>
+            <span className={balances[i] < 0 ? 'amount is-bad' : 'amount'} style={{ fontSize: '1.15rem' }}>{fmt(balances[i])}</span>
             <Button aria-label={`Edit ${a.name}`} onClick={() => setEditing(a)}>Edit</Button>
           </li>
         ))}
       </ul>
-      <p style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1.1rem', fontSize: '0.88rem', fontWeight: 600 }}>
+      <p style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '0.9rem', borderTop: '2px solid var(--text)', fontSize: '1.15rem', fontWeight: 700 }}>
         <span>Total</span><span>{fmt(sum(balances, n => n))}</span>
       </p>
 
@@ -45,7 +42,7 @@ export default function Accounts({ accounts, transactions, rules, today, onSave,
           onCancel={() => setEditing(null)}
         />
       )}
-    </Card>
+    </Section>
   )
 }
 
@@ -73,12 +70,12 @@ function AccountForm({ account, balance, canDelete, onSave, onDelete, onCancel }
         >
           <Field type="number" step="0.01" required style={{ width: '100%' }} value={opening} onChange={e => setOpening(e.target.value)} />
         </Labelled>
-        <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: '0.85rem', color: 'var(--text-2)' }}>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', }}>
           <input type="checkbox" checked={everyday} onChange={e => setEveryday(e.target.checked)} />
           Count towards safe to spend
         </label>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          {canDelete && <Button onClick={onDelete} style={{ marginRight: 'auto', color: 'var(--rose)' }}>Delete</Button>}
+          {canDelete && <Button onClick={onDelete} style={{ marginRight: 'auto', color: 'var(--bad)' }}>Delete</Button>}
           <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary">Save</Button>
         </div>

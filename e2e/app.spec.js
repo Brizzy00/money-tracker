@@ -204,7 +204,7 @@ test('imports a bank statement, skipping what is already recorded', async ({ pag
     buffer: Buffer.from('Trans Date,Narration,Debit,Credit\n01/12/2026,FILLING STATION,"12,345.00",\n14/12/2026,UBER TRIP,"2,500.00",\n15/12/2026,REFUND,,900.00\n'),
   })
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('3 found · 1 already recorded')
+  await expect(dialog).toContainText('3 found. 1 already recorded')
   await expect(dialog.getByLabel('Category for UBER TRIP')).toHaveValue('Transport')
   await dialog.getByLabel('Category for REFUND').selectOption('Gift')
   await dialog.getByRole('button', { name: 'Import 2 transactions' }).click()
@@ -225,7 +225,7 @@ test('search can cover all time', async ({ page }) => {
 
 test('a budget that is exactly used up is flagged', async ({ page }) => {
   await open(page, { transactions: BASE, budgets: { Transport: 12345 } })
-  await expect(page.getByText('(limit reached)')).toBeVisible()
+  await expect(page.getByText('Limit reached')).toBeVisible()
 })
 
 test('fits a phone screen with readable text', async ({ page }, info) => {
@@ -241,14 +241,20 @@ test('fits a phone screen with readable text', async ({ page }, info) => {
     expect.soft(overflow, name).toBe(0)
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
   }
-  const contrast = await page.evaluate(() => {
-    const css = getComputedStyle(document.documentElement)
-    const lum = name => {
-      const v = css.getPropertyValue(name).trim()
-      const [r, g, b] = [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    return ['--surface', '--surface-2', '--surface-3'].map(bg => (lum('--text-3') + 0.05) / (lum(bg) + 0.05))
-  })
-  expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5)
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme })
+    const contrast = await page.evaluate(() => {
+      const css = getComputedStyle(document.documentElement)
+      const lum = name => {
+        const v = css.getPropertyValue(name).trim()
+        const full = v.length === 4 ? `#${[...v.slice(1)].map(c => c + c).join('')}` : v
+        const [r, g, b] = [1, 3, 5].map(i => parseInt(full.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
+      const pairs = ['--text', '--text-2', '--text-3', '--in', '--bad', '--warn'].flatMap(t => [[t, '--bg'], [t, '--surface-2']])
+      return [...pairs, ['--band-ink', '--band'], ['--tab-ink', '--tab'], ['--btn-ink', '--btn']].map(([a, b]) => ({ pair: `${a} on ${b}`, ratio: ratio(a, b) }))
+    })
+    expect(contrast.filter(c => !(c.ratio >= 4.5)), colorScheme).toEqual([])
+  }
 })

@@ -3,7 +3,7 @@ import { store, useStore, useToday } from './hooks/useStore'
 import * as actions from './lib/actions'
 import { buildBackup, parseBackup } from './lib/backup'
 import { download } from './lib/csv'
-import { compareMonths, periodContaining } from './utils/fiscal'
+import { compareMonths, periodContaining, periodRange } from './utils/fiscal'
 import { fmt } from './utils/format'
 import Dashboard from './components/Dashboard'
 import TransactionList from './components/TransactionList'
@@ -14,7 +14,7 @@ import Accounts from './components/Accounts'
 import MonthPicker from './components/MonthPicker'
 import SettingsModal from './components/SettingsModal'
 import StatementImport from './components/StatementImport'
-import { Button, IconButton, Notice, Toast } from './components/ui'
+import { Button, Notice, Toast } from './components/ui'
 
 const TABS = ['Dashboard', 'Transactions', 'Budgets', 'Recurring', 'Accounts']
 const PERIOD_TABS = ['Dashboard', 'Transactions', 'Budgets']
@@ -93,58 +93,26 @@ export default function App() {
   const period = { selectedMonth, fiscalStartDay }
 
   return (
-    <div style={{ minHeight: '100vh' }}>
-      <header style={{
-        background: 'rgba(9,9,11,0.88)', borderBottom: '1px solid var(--border)',
-        backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)',
-        position: 'sticky', top: 0, zIndex: 40,
-      }}>
-        <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 1.25rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 60, gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div aria-hidden="true" style={{
-                width: 34, height: 34, borderRadius: 10, fontWeight: 700,
-                background: 'var(--violet-dim)', border: '1px solid var(--violet-border)', color: 'var(--violet)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>₦</div>
-              <h1 className="app-name">Money Tracker</h1>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {PERIOD_TABS.includes(tab) && (
-                <MonthPicker value={selectedMonth} max={compareMonths(lastMonth, currentMonth) > 0 ? lastMonth : currentMonth} onChange={pickMonth} />
-              )}
-              <IconButton label="Settings" onClick={() => setModal({ kind: 'settings' })}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" />
-                </svg>
-              </IconButton>
+    <div>
+      <header className="band">
+        <div className="wrap">
+          <div className="band-top">
+            <h1 className="wordmark">Money Tracker</h1>
+            <div className="band-actions">
+              <button type="button" className="band-link" onClick={() => setModal({ kind: 'settings' })}>Settings</button>
               <Button variant="primary" onClick={() => setModal({ kind: 'transaction' })}>+ Add</Button>
             </div>
           </div>
-
-          <nav style={{ display: 'flex', gap: 4, paddingBottom: 10, overflowX: 'auto' }}>
+          <nav className="tabs">
             {TABS.map(t => (
-              <button
-                key={t}
-                aria-current={tab === t ? 'page' : undefined}
-                onClick={() => setTab(t)}
-                style={{
-                  padding: '0.38rem 0.9rem', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
-                  border: `1px solid ${tab === t ? 'var(--border-2)' : 'transparent'}`,
-                  background: tab === t ? 'var(--surface-2)' : 'transparent',
-                  color: tab === t ? 'var(--text)' : 'var(--text-3)',
-                  fontSize: '0.82rem', fontWeight: 500,
-                }}
-              >
-                {t}
-              </button>
+              <button type="button" key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>
             ))}
           </nav>
         </div>
+        <div className="stripes" />
       </header>
 
-      <main style={{ maxWidth: 900, margin: '0 auto', padding: '1.75rem 1.25rem 5rem' }}>
+      <main className="wrap">
         {state.error && <Notice>{state.error}</Notice>}
         {state.unreadable.length > 0 && (
           <Notice actions={<>
@@ -155,6 +123,13 @@ export default function App() {
           </>}>
             Some saved data was damaged and couldn’t be read. A copy was kept. Restore your latest backup from Settings.
           </Notice>
+        )}
+
+        {PERIOD_TABS.includes(tab) && (
+          <MonthPicker
+            value={selectedMonth} range={periodRange(selectedMonth, transactions, fiscalStartDay)}
+            max={compareMonths(lastMonth, currentMonth) > 0 ? lastMonth : currentMonth} onChange={pickMonth}
+          />
         )}
 
         {tab === 'Dashboard' && (

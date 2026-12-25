@@ -1,16 +1,10 @@
 import { useState } from 'react'
-import { Button, Field } from './ui'
+import { Button, Field, Section } from './ui'
 import { periodRange } from '../utils/fiscal'
 import { fmt } from '../utils/format'
-import { spendByCategory } from '../lib/money'
+import { spendByCategory, sum } from '../lib/money'
 import { allCategories } from '../lib/categories'
 import { addCategory, clearBudget, removeCategory, setBudget } from '../lib/actions'
-
-function barColor(pct) {
-  if (pct >= 100) return 'var(--red)'
-  if (pct >= 75)  return 'var(--amber)'
-  return 'var(--green)'
-}
 
 export default function Budgets({ budgets, transactions, categories: custom, selectedMonth, fiscalStartDay }) {
   const [drafts, setDrafts]         = useState({})
@@ -47,191 +41,72 @@ export default function Budgets({ budgets, transactions, categories: custom, sel
   const expenseCategories = [...new Set([...allCategories(custom, 'expense'), ...Object.keys(budgets)])]
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-
-      {/* ── Monthly Budgets ── */}
-      <div style={{
-        background: 'var(--surface)',
-        border: '1px solid var(--border)',
-        borderRadius: 16,
-        padding: '1.4rem',
-      }}>
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h3 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>Monthly Budgets</h3>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-3)' }}>Set spending limits per category. Resets each month.</p>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <div className="stack">
+      <Section title="Monthly limits" note="Starts again every payday.">
+        <ul className="rows">
           {expenseCategories.map(cat => {
             const budget = budgets[cat]
-            const spent  = thisMonthSpend[cat] ?? 0
-            const pct    = budget ? Math.min((spent / budget) * 100, 100) : 0
-            const over   = budget && spent > budget
-            const color  = budget ? barColor((spent / budget) * 100) : 'var(--text-3)'
-
+            const spent = thisMonthSpend[cat] ?? 0
+            const left = budget ? sum([budget, -spent], n => n) : 0
+            const state = !budget ? '' : left <= 0 ? 'over' : spent >= budget * 0.75 ? 'near' : ''
             return (
-              <div
-                key={cat}
-                style={{
-                  background: 'var(--surface-2)',
-                  border: `1px solid ${over ? 'var(--rose-border)' : 'var(--border)'}`,
-                  borderRadius: 12,
-                  padding: '1rem 1.1rem',
-                }}
-              >
-                {/* Top row: name + over badge + input + buttons */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: budget ? 10 : 0 }}>
-                  <span style={{ flex: 1, fontSize: '0.88rem', fontWeight: 500, color: 'var(--text)', minWidth: 100 }}>
-                    {cat}
-                  </span>
-                  {over && (
-                    <span style={{
-                      fontSize: '0.68rem', fontWeight: 600,
-                      color: 'var(--rose)',
-                      background: 'var(--rose-dim)',
-                      border: '1px solid var(--rose-border)',
-                      borderRadius: 99, padding: '0.15rem 0.55rem',
-                    }}>
-                      Over budget
-                    </span>
+              <li key={cat} className="row row-wrap">
+                <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                  <p className="row-name">{cat}</p>
+                  {budget != null && (
+                    <div className="meter" aria-hidden="true">
+                      <span className={state || undefined} style={{ width: `${Math.min(100, (spent / budget) * 100)}%` }} />
+                    </div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: '0.85rem', color: 'var(--text-3)' }}>₦</span>
-                    <Field
-                      type="number" min="0" step="any"
-                      placeholder="No limit"
-                      aria-label={`Budget for ${cat}`}
-                      value={draft(cat)}
-                      onChange={e => setDrafts(prev => ({ ...prev, [cat]: e.target.value }))}
-                      onKeyDown={e => e.key === 'Enter' && handleSave(cat)}
-                      style={{ width: 110 }}
-                    />
-                    <Button variant="soft" onClick={() => handleSave(cat)}>Save</Button>
-                    {budget != null && (
-                      <Button onClick={() => handleClear(cat)}>Clear</Button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Progress bar */}
-                {budget != null ? (
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                      <span style={{ fontSize: '0.75rem', color, fontWeight: 500 }}>{fmt(spent)} spent</span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-3)' }}>{fmt(budget)} limit</span>
-                    </div>
-                    <div style={{ height: 5, background: 'var(--surface-3)', borderRadius: 99 }}>
-                      <div style={{
-                        height: 5, borderRadius: 99,
-                        background: color,
-                        width: `${pct}%`,
-                        transition: 'width 0.4s ease',
-                      }} />
-                    </div>
-                  </div>
-                ) : (
-                  <p style={{ fontSize: '0.75rem', color: 'var(--text-3)', marginTop: 2 }}>
-                    {spent > 0 ? `${fmt(spent)} spent this month · no limit set` : 'No limit set'}
+                  <p className={state === 'over' ? 'quiet is-bad' : state === 'near' ? 'quiet is-warn' : 'quiet'} style={{ marginTop: 4 }}>
+                    {fmt(spent)} spent
+                    {budget != null && (left < 0 ? `, over by ${fmt(-left)}` : left === 0 ? ', limit reached' : `, ${fmt(left)} left`)}
                   </p>
-                )}
-              </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span aria-hidden="true">₦</span>
+                  <Field
+                    type="number" min="0" step="any" placeholder="No limit" aria-label={`Budget for ${cat}`}
+                    value={draft(cat)}
+                    onChange={e => setDrafts(prev => ({ ...prev, [cat]: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && handleSave(cat)}
+                    style={{ width: 118 }}
+                  />
+                  {drafts[cat] !== undefined && <Button variant="primary" onClick={() => handleSave(cat)}>Save</Button>}
+                  {budget != null && drafts[cat] === undefined && <Button onClick={() => handleClear(cat)}>Clear</Button>}
+                </div>
+              </li>
             )
           })}
-        </div>
-      </div>
+        </ul>
+      </Section>
 
-      {/* ── Custom Categories ── */}
-      <div style={{
-        background: 'var(--surface)',
-        border: '1px solid var(--border)',
-        borderRadius: 16,
-        padding: '1.4rem',
-      }}>
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h3 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>Custom Categories</h3>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-3)' }}>Add categories beyond the defaults.</p>
-        </div>
-
-        {/* Add form */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-          <Field
-            as="select"
-            aria-label="Category type"
-            value={newCatType}
-            onChange={e => setNewCatType(e.target.value)}
-            style={{ flex: '0 0 auto' }}
-          >
+      <Section title="Your own categories">
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', maxWidth: '34rem' }}>
+          <Field as="select" aria-label="Category type" value={newCatType} onChange={e => setNewCatType(e.target.value)}>
             <option value="expense">Expense</option>
             <option value="income">Income</option>
           </Field>
           <Field
-            type="text"
-            placeholder="Category name"
-            aria-label="Category name"
-            value={newCatName}
+            type="text" placeholder="Category name" aria-label="Category name" value={newCatName}
             onChange={e => { setNewCatName(e.target.value); setCatError('') }}
             onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
-            style={{ flex: '1 1 150px' }}
+            style={{ flex: '1 1 150px', minWidth: 0 }}
           />
-          <Button variant="soft" onClick={handleAddCategory}>Add</Button>
+          <Button onClick={handleAddCategory}>Add category</Button>
         </div>
+        {catError && <p role="alert" className="is-bad" style={{ marginTop: 8 }}>{catError}</p>}
 
-        {catError && (
-          <p style={{ fontSize: '0.78rem', color: 'var(--rose)', marginBottom: 12 }}>{catError}</p>
-        )}
-
-        {/* Custom tags */}
-        {['expense', 'income'].map(type => (
-          custom[type].length > 0 && (
-            <div key={type} style={{ marginBottom: 12 }}>
-              <p style={{
-                fontSize: '0.68rem', fontWeight: 600, letterSpacing: '0.1em',
-                textTransform: 'uppercase', color: 'var(--text-3)', marginBottom: 8,
-              }}>
-                {type}
-              </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {custom[type].map(cat => (
-                  <span
-                    key={cat}
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 99,
-                      padding: '0.28rem 0.75rem',
-                      fontSize: '0.82rem',
-                      color: 'var(--text-2)',
-                    }}
-                  >
-                    {cat}
-                    <button
-                      onClick={() => removeCategory(type, cat)}
-                      style={{
-                        background: 'none', border: 'none',
-                        color: 'var(--text-3)', cursor: 'pointer',
-                        lineHeight: 1, fontSize: '0.9rem', padding: 0,
-                        display: 'flex', alignItems: 'center',
-                        fontFamily: 'inherit',
-                      }}
-                      onMouseOver={e => e.currentTarget.style.color = 'var(--rose)'}
-                      onMouseOut={e => e.currentTarget.style.color = 'var(--text-3)'}
-                      title="Remove"
-                      aria-label={`Remove ${cat}`}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )
-        ))}
-
-        {custom.expense.length === 0 && custom.income.length === 0 && (
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-3)' }}>No custom categories yet.</p>
-        )}
-      </div>
+        <ul className="rows" style={{ marginTop: 12, maxWidth: '34rem' }}>
+          {['expense', 'income'].flatMap(type => custom[type].map(cat => (
+            <li key={`${type}-${cat}`} className="row">
+              <span className="row-main row-name">{cat}</span>
+              <span className="quiet">{type === 'income' ? 'Income' : 'Expense'}</span>
+              <Button aria-label={`Remove ${cat}`} onClick={() => removeCategory(type, cat)}>Remove</Button>
+            </li>
+          )))}
+        </ul>
+      </Section>
     </div>
   )
 }

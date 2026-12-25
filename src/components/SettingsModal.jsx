@@ -36,19 +36,19 @@ export default function SettingsModal({ settings, onSave, onExport, onImport, on
         </Labelled>
       </form>
 
-      <div style={{ borderTop: '1px solid var(--border)', marginTop: '1.4rem', paddingTop: '1.2rem' }}>
-        <h3 style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: 4 }}>Backup</h3>
-        <p style={{ fontSize: '0.78rem', color: 'var(--text-3)', marginBottom: 12 }}>
+      <div style={{ borderTop: '1px solid var(--line)', marginTop: '1.4rem', paddingTop: '1.2rem' }}>
+        <h3 style={{ fontWeight: 700, marginBottom: 4 }}>Backup</h3>
+        <p className="quiet" style={{ marginBottom: 12 }}>
           Your data exists only in this browser. Clearing browser data deletes it, so download a backup regularly.
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <Button onClick={onExport}>Download backup</Button>
-          <label className="btn file-btn">
+          <label className="btn">
             Restore backup
             <input type="file" accept=".json,application/json" className="visually-hidden" onChange={handleFile} />
           </label>
         </div>
-        {error && <p role="alert" style={{ color: 'var(--rose)', fontSize: '0.8rem', marginTop: 10 }}>{error}</p>}
+        {error && <p role="alert" style={{ color: 'var(--bad)', fontSize: '0.92rem', marginTop: 10 }}>{error}</p>}
       </div>
     </Modal>
   )

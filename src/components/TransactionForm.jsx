@@ -3,11 +3,7 @@ import { Button, Field, Labelled, Modal } from './ui'
 import { allCategories } from '../lib/categories'
 import { accountOf } from '../lib/money'
 
-const TYPE_STYLE = {
-  expense:  { label: 'Expense',  name: 'rose' },
-  income:   { label: 'Income',   name: 'gold' },
-  transfer: { label: 'Transfer', name: 'violet' },
-}
+const TYPE_LABEL = { expense: 'Expense', income: 'Income', transfer: 'Transfer' }
 const full = { width: '100%' }
 
 // Used for a transaction, or with `rule` for a repeating one, where the date is
@@ -59,35 +55,17 @@ export default function TransactionForm({ initial, rule = false, today, categori
   return (
     <Modal title={title} onClose={onCancel}>
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div role="group" aria-label="Type" style={{
-          display: 'grid', gridTemplateColumns: `repeat(${types.length}, 1fr)`, gap: 4, padding: 4,
-          background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 12,
-        }}>
-          {types.map(type => {
-            const { label, name } = TYPE_STYLE[type]
-            const active = form.type === type
-            return (
-              <button
-                key={type} type="button" aria-pressed={active} onClick={() => setType(type)}
-                style={{
-                  padding: '0.55rem', borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit',
-                  fontSize: '0.85rem', fontWeight: 600,
-                  border: `1px solid ${active ? `var(--${name}-border)` : 'transparent'}`,
-                  background: active ? `var(--${name}-dim)` : 'transparent',
-                  color: active ? `var(--${name})` : 'var(--text-3)',
-                }}
-              >
-                {label}
-              </button>
-            )
-          })}
+        <div role="group" aria-label="Type" className="segments">
+          {types.map(type => (
+            <button key={type} type="button" aria-pressed={form.type === type} onClick={() => setType(type)}>{TYPE_LABEL[type]}</button>
+          ))}
         </div>
 
         <Labelled label="Amount (₦)">
           <Field
             type="number" step="0.01" min="0.01" placeholder="0" required autoFocus
             value={form.amount} onChange={e => set('amount', e.target.value)}
-            style={{ ...full, fontSize: '1rem', fontWeight: 500 }}
+            style={{ ...full, fontSize: '1.4rem', fontWeight: 650 }}
           />
         </Labelled>
 
@@ -123,7 +101,7 @@ export default function TransactionForm({ initial, rule = false, today, categori
         </Labelled>
 
         {partOfSeries ? (
-          <p style={{ fontSize: '0.78rem', color: 'var(--text-3)' }}>
+          <p className="quiet">
             This changes only this entry. To change future ones, use the Recurring tab.
           </p>
         ) : (
@@ -140,7 +118,7 @@ export default function TransactionForm({ initial, rule = false, today, categori
           </Labelled>
         )}
 
-        {error && <p role="alert" style={{ fontSize: '0.8rem', color: 'var(--rose)' }}>{error}</p>}
+        {error && <p role="alert" className="is-bad">{error}</p>}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 4 }}>
           <Button onClick={onCancel}>Cancel</Button>

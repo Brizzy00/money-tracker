@@ -1,29 +1,52 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&display=swap');
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource/danfo/400.css";
 
+/* Danfo yellow with two black stripes: Lagos buses, and the two bars of the ₦.
+   Below the header, colour is used only for meaning: green for money in, red
+   for trouble, yellow for today and what's coming. */
 :root {
-  --bg:            #09090B;
-  --surface:       #0F0F12;
-  --surface-2:     #17171C;
-  --surface-3:     #1E1E25;
-  --border:        rgba(255,255,255,0.07);
-  --border-2:      rgba(255,255,255,0.12);
-  --text:          #F1F1F3;
-  --text-2:        #B4B4BE;
-  --text-3:        #8C8C98;
-  --gold:          #E8B84B;
-  --gold-dim:      rgba(232,184,75,0.1);
-  --gold-border:   rgba(232,184,75,0.22);
-  --rose:          #F07070;
-  --rose-dim:      rgba(240,112,112,0.1);
-  --rose-border:   rgba(240,112,112,0.22);
-  --violet:        #7C83F5;
-  --violet-strong: #5A61D6;
-  --violet-dim:    rgba(124,131,245,0.1);
-  --violet-border: rgba(124,131,245,0.22);
-  --green:         #34D399;
-  --amber:         #FBBF24;
-  --red:           #F07070;
+  color-scheme: light dark;
+  --band:        #FFC20E;
+  --band-ink:    #000000;
+  --stripe:      #000000;
+  --tab:         #000000;
+  --tab-ink:     #FFC20E;
+  --bg:          #FFFFFF;
+  --surface-2:   #F1F2F4;
+  --line:        #D9DCE0;
+  --line-strong: #858A91;
+  --text:        #16181B;
+  --text-2:      #4B5057;
+  --text-3:      #60666E;
+  --in:          #0A7540;
+  --bad:         #B9261B;
+  --warn:        #855600;
+  --mark:        #FFC20E;
+  --btn:         #000000;
+  --btn-ink:     #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --band:        #1D1F22;
+    --band-ink:    #FFC20E;
+    --stripe:      #FFC20E;
+    --tab:         #FFC20E;
+    --tab-ink:     #000000;
+    --bg:          #1D1F22;
+    --surface-2:   #2A2D31;
+    --line:        #3E4248;
+    --line-strong: #7E848D;
+    --text:        #F2F3F4;
+    --text-2:      #C6CACF;
+    --text-3:      #A6ABB2;
+    --in:          #5CC98D;
+    --bad:         #FF8A7A;
+    --warn:        #F2B632;
+    --btn:         #FFC20E;
+    --btn-ink:     #000000;
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -31,57 +54,157 @@
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
-.serif { font-family: 'Instrument Serif', Georgia, serif; }
+:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 
-/* Remove number input spinners */
 input[type=number]::-webkit-outer-spin-button,
 input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type=number] { -moz-appearance: textfield; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--text); }
 
-/* Dark color scheme for native inputs */
-input, select, textarea { color-scheme: dark; }
+.wrap { max-width: 1000px; margin: 0 auto; padding-inline: 1.5rem; }
 
-/* Custom scrollbar */
-::-webkit-scrollbar { width: 4px; height: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--border-2); }
+/* ── Header ── */
+.band { background: var(--band); color: var(--band-ink); }
+.band :focus-visible { outline-color: var(--band-ink); }
+.band-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.1rem 0.9rem; }
+.wordmark { font-family: 'Danfo', 'Archivo Variable', sans-serif; font-weight: 400; font-size: clamp(1.45rem, 6vw, 2.1rem); line-height: 1; white-space: nowrap; }
+.band-actions { display: flex; align-items: center; gap: 0.4rem; }
+.band-link { background: none; border: 0; color: inherit; font: inherit; font-weight: 600; font-size: 0.92rem; padding: 0.5rem 0.7rem; cursor: pointer; }
+.band-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tabs { display: flex; overflow-x: auto; scrollbar-width: none; margin-inline: -0.9rem; }
+.tabs button { flex-shrink: 0; background: none; border: 0; color: inherit; font: inherit; font-weight: 600; font-size: 0.95rem; padding: 0.55rem 0.9rem; cursor: pointer; }
+.tabs button:focus-visible { outline-offset: -4px; }
+.tabs button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tabs button[aria-current] { background: var(--tab); color: var(--tab-ink); text-decoration: none; }
+.stripes { height: 16px; border-block: 5px solid var(--stripe); }
 
-/* The browser's default focus ring is hard to see on dark surfaces */
-:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+main.wrap { padding-block: 1.75rem 6rem; }
 
-.btn { transition: filter 0.15s, border-color 0.15s; }
-.btn:hover:not(:disabled) { filter: brightness(1.2); border-color: var(--border-2); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed !important; }
+/* ── Text ── */
+h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
+.quiet { color: var(--text-2); font-size: 0.9rem; }
+.figure { font-weight: 750; font-stretch: 88%; font-size: clamp(2.7rem, 11vw, 5.2rem); line-height: 1; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+.is-in { color: var(--in); }
+.is-bad { color: var(--bad); }
+.is-warn { color: var(--warn); }
 
-.file-btn {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--text-2);
-  padding: 0.5rem 0.9rem;
-  font-size: 0.83rem;
-  font-weight: 500;
-  cursor: pointer;
+/* ── Controls ── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); color: var(--text);
+  padding: 0.5rem 0.9rem; font: inherit; font-size: 0.92rem; font-weight: 600; white-space: nowrap; cursor: pointer;
 }
-.file-btn:focus-within { outline: 2px solid var(--violet); outline-offset: 2px; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); }
+.btn-primary:hover:not(:disabled) { background: var(--btn); text-decoration: underline; text-underline-offset: 4px; }
+.btn:focus-within:has(input) { outline: 3px solid var(--text); outline-offset: 2px; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 36px; height: 36px; border: 0; border-radius: 4px; background: none; color: var(--text-2); font: inherit; font-size: 1.2rem; cursor: pointer;
+}
+.icon-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.field {
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: 4px; color: var(--text);
+  padding: 0.5rem 0.7rem; font: inherit; font-size: 0.95rem; max-width: 100%;
+}
+.field:focus { outline: 3px solid var(--text); outline-offset: -1px; }
+.field::placeholder { color: var(--text-3); opacity: 1; }
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line-strong); border-radius: 4px; overflow: hidden; }
+.segments button { background: none; border: 0; color: var(--text-2); font: inherit; font-size: 0.95rem; font-weight: 600; padding: 0.55rem; cursor: pointer; }
+.segments button:focus-visible { outline-offset: -4px; }
+.segments button[aria-pressed=true] { background: var(--btn); color: var(--btn-ink); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-.app-name { font-weight: 600; font-size: 0.95rem; letter-spacing: -0.01em; white-space: nowrap; }
+/* ── Layout ── */
+.stack { display: flex; flex-direction: column; gap: 3rem; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 3rem 4rem; }
+.section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.9rem; }
+.rows { list-style: none; }
+.row { display: flex; align-items: center; gap: 0.5rem 1rem; padding-block: 0.75rem; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row-wrap { flex-wrap: wrap; }
+.row-main { flex: 1; min-width: 0; }
+.row-name { font-weight: 600; overflow-wrap: anywhere; }
+.amount { font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 
-.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1.25rem; }
+.period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; margin: 0 0 1.75rem -0.5rem; }
+.period-bar strong { min-width: 5.2em; text-align: center; }
+.period-bar .quiet { margin-left: 0.6rem; }
 
-.tx-row { display: flex; align-items: center; gap: 12px; padding: 0.8rem 1rem; }
-.tx-row:hover { background: var(--surface-2); }
+.facts { display: flex; flex-wrap: wrap; gap: 0.8rem 3rem; }
+.facts dt { font-size: 0.9rem; color: var(--text-2); }
+.facts dd { font-size: 1.2rem; font-weight: 650; }
 
-@media (max-width: 520px) {
-  .app-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .tx-row { gap: 8px; padding: 0.75rem; }
+/* ── Pay period strip ── */
+.strip-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1.5rem; margin-bottom: 0.6rem; font-size: 0.92rem; }
+.key { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: 1rem; color: var(--text-2); }
+.key:first-child { margin-left: 0; }
+.swatch { width: 11px; height: 11px; background: var(--text); }
+.swatch-due { background: var(--mark); box-shadow: inset 0 0 0 1.5px var(--text); }
+.strip { display: flex; height: 132px; border-bottom: 2px solid var(--text); }
+.day { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; padding-inline: clamp(1px, 0.25vw, 4px); }
+.day:hover { background: var(--surface-2); }
+.day-today, .day-today:hover { background: var(--mark); }
+.day-bar { width: 100%; max-width: 22px; min-height: 3px; background: var(--text); border-radius: 2px 2px 0 0; }
+.day-today .day-bar { background: #000; }
+.day-bar-due { background: var(--mark); box-shadow: inset 0 0 0 1.5px var(--text); min-height: 6px; }
+.day-today .day-bar-due { box-shadow: inset 0 0 0 1.5px #000; }
+.strip-axis { display: flex; justify-content: space-between; padding-top: 0.4rem; font-size: 0.85rem; color: var(--text-2); }
+.strip-today { position: relative; height: 1.5rem; font-size: 0.85rem; }
+.strip-today b { position: absolute; transform: translateX(-50%); }
+
+/* ── Meters and period comparison ── */
+.meter { height: 6px; background: var(--surface-2); margin-top: 0.4rem; }
+.meter > span { display: block; height: 100%; background: var(--text); }
+.meter > .over { background: var(--bad); }
+.meter > .near { background: var(--mark); box-shadow: inset 0 0 0 1px var(--text); }
+.compare { width: 100%; border-collapse: collapse; }
+.compare th, .compare td { padding: 0.6rem 0; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; font-size: 0.95rem; }
+.compare thead th { border-top: 0; padding-top: 0; font-weight: 500; font-size: 0.88rem; color: var(--text-2); }
+.compare th:first-child { text-align: left; font-weight: 600; width: 3.5rem; }
+.compare .bars { width: 45%; padding-right: 1rem; }
+.compare .bars span { display: block; height: 7px; border-radius: 0 3px 3px 0; }
+.compare .bars span + span { margin-top: 2px; }
+.bar-in { background: var(--in); }
+.bar-out { background: var(--text); }
+
+/* ── Transactions ── */
+.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.filters .field[type=search] { flex: 1 1 220px; }
+.day-group { display: grid; grid-template-columns: 9rem 1fr; gap: 0 1.5rem; border-top: 1px solid var(--line); }
+.day-group h3 { font-size: 0.95rem; font-weight: 600; padding-block: 0.9rem; }
+.day-group h3 span { display: block; font-weight: 400; color: var(--text-2); font-size: 0.88rem; }
+
+/* ── Dialogs and messages ── */
+.backdrop { position: fixed; inset: 0; z-index: 50; padding: 1rem; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 0.6); }
+.dialog { width: 100%; max-height: 92vh; overflow-y: auto; background: var(--bg); border-radius: 6px; border-top: 8px solid var(--mark); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1rem 0 1.5rem; }
+.dialog-body { padding: 1rem 1.5rem 1.5rem; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 0.8rem; width: max-content; max-width: calc(100vw - 2rem); background: #000; color: #fff; border-radius: 4px; padding: 0.5rem 0.5rem 0.5rem 1rem; font-size: 0.92rem; }
+.toast button { background: none; border: 0; color: #FFC20E; font: inherit; font-weight: 700; padding: 0.5rem 0.7rem; cursor: pointer; }
+.toast button:focus-visible { outline-color: #FFC20E; }
+.notice { border-left: 6px solid var(--bad); background: var(--surface-2); padding: 0.9rem 1.1rem; margin-bottom: 1.75rem; display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; justify-content: space-between; font-size: 0.93rem; }
+
+@media (max-width: 620px) {
+  .wrap { padding-inline: 1.1rem; }
+  .wordmark { width: min-content; white-space: normal; font-size: 1.6rem; }
+  .stack { gap: 2.5rem; }
+  .day-group { grid-template-columns: 1fr; }
+  .day-group h3 { padding-bottom: 0; }
+  .day-group h3 span { display: inline; margin-left: 0.4rem; }
+  .icon-btn { width: 34px; }
+  .compare .bars { width: 30%; padding-right: 0.5rem; }
+  .compare th, .compare td { font-size: 0.88rem; }
+}
+
+@media (forced-colors: active) {
+  .day-bar, .meter > span, .compare .bars span, .swatch { forced-color-adjust: none; }
 }
